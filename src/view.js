@@ -422,6 +422,11 @@ function drillHud() {
   }
 }
 function hud() {
+  if (phase === 'serviceReview') return serviceReviewHud();
+  if (serve?.practice) {
+    serviceProgress();
+    return;
+  }
   const cp = chapters[ch];
   box(28, 23, 245, 86, '#0a172ee8', 13);
   box(28, 38, 5, 55, mint, 2);
@@ -679,7 +684,7 @@ function draw() {
   relayCue(true);
   [...team].sort((a, b) => a.y - b.y).forEach(drawPlayer);
   if (composite) composite();
-  if (guarding()) directionCue();
+  if (guarding() && !serve?.practice) directionCue();
   relayCue(false);
   if (phase === 'aim') {
     const si = shotInfo(aim),

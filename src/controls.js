@@ -49,7 +49,9 @@ function guardUI(title, hint) {
   const walk =
     '<div class="walk"><span class="pad">' +
     ['W', 'A', 'S', 'D']
-      .map((k) => '<kbd id="key' + k + '" class="' + (held.has(k) ? 'down' : '') + '">' + k + '</kbd>')
+      .map(
+        (k) => '<kbd id="key' + k + '" class="' + (held.has(k) ? 'down' : '') + '">' + k + '</kbd>',
+      )
       .join('') +
     '</span><span>移动西谷<small>也可点击或拖动我方场地</small></span></div>';
   info(
@@ -69,6 +71,9 @@ function guardUI(title, hint) {
 function ui() {
   const cp = chapters[ch];
   switch (phase) {
+    case 'serviceReview':
+      serviceReviewUI();
+      break;
     case 'drillDone':
     case 'drillBreak':
       drillUI();
@@ -84,7 +89,8 @@ function ui() {
         cp.name,
         '点击紫色菱形或用 WASD 跑位，见金色对勾松手。',
         btn('T', '防守专项', '6 组 · 每组 10 球', 'training') +
-          btn('R', '影山发球', '新玩法 · 视角实验', 'focus') +
+          btn('F', '发球专项', '3 组 · 战术统计', 'training') +
+          btn('R', '影山发球', '实战 · 三种发球', 'focus') +
           btn(' ', '进入这一分  ›', '', 'gold single'),
       );
       break;
@@ -111,7 +117,11 @@ function ui() {
     case 'set':
       info(
         '02   /   SET    ·    ' +
-          (setterSlot === 1 ? '11 号 月岛萤' : setterSlot === 5 ? '10 号 日向翔阳' : '9 号 影山飞雄'),
+          (setterSlot === 1
+            ? '11 号 月岛萤'
+            : setterSlot === 5
+              ? '10 号 日向翔阳'
+              : '9 号 影山飞雄'),
         setterSlot !== 4
           ? homeShort[setterSlot] + '补传，选一侧拉开'
           : decoy
@@ -160,8 +170,21 @@ function ui() {
       const r = counter,
         reading = phase === 'counterPass',
         back = phase === 'counterDig';
+      if (serve?.practice) {
+        info(
+          'SERVE   /   发球专项',
+          rivalsShort[r.first] + ' · ' + passGrade(r.quality),
+          r.pressure.reason,
+          '<span class="aim-hint">观察二传出手</span>',
+        );
+        break;
+      }
       const lead = reading
-        ? rivalsShort[r.first] + (r.fromServe ? passGrade(r.quality) : '救起') + ' · ' + rivalsShort[r.passer] + (r.passer === 1 ? '补传' : '组织')
+        ? rivalsShort[r.first] +
+          (r.fromServe ? passGrade(r.quality) : '救起') +
+          ' · ' +
+          rivalsShort[r.passer] +
+          (r.passer === 1 ? '补传' : '组织')
         : back
           ? r.readout + ' · ' + homeShort[r.owner] + '主防'
           : r.name;
@@ -176,7 +199,9 @@ function ui() {
                 ? '跑到位后松手，差两个身位可按空格飞扑。'
                 : homeShort[r.owner] + '在跟球，守好左侧空当。'
               : reading
-                ? r.fromServe ? r.pressure.hint : '前排自动拦网。守住左半场，留意网前。'
+                ? r.fromServe
+                  ? r.pressure.hint
+                  : '前排自动拦网。守住左半场，留意网前。'
                 : '注意攻手挥臂，提前调整站位。',
       );
       break;
@@ -199,10 +224,18 @@ function ui() {
     case 'result':
       info(
         finished ? '关键一分    /    乌野 × 音驹' : 'RALLY    /    第 ' + round + ' 分',
-        finished ? (won ? '乌野拿下这一拍！' : '音驹拿下这一拍') : point ? '乌野得分！' : '音驹得分',
+        finished
+          ? won
+            ? '乌野拿下这一拍！'
+            : '音驹拿下这一拍'
+          : point
+            ? '乌野得分！'
+            : '音驹得分',
         why,
-        (serve ? btn('R', '再发一球', '保留落点和视角', 'training') : '') +
-        btn(' ', finished ? '查看回合复盘' : '下一球  ›', '', 'gold single'),
+        (serve
+          ? btn('B', '发球统计', '本次实战', 'training') +
+            btn('R', '再发一球', '保留落点和视角', 'training')
+          : '') + btn(' ', finished ? '查看回合复盘' : '下一球  ›', '', 'gold single'),
       );
       break;
   }
@@ -253,7 +286,9 @@ function recap() {
       route.name +
       '</strong>　' +
       (lastAttack.decoy ? '月岛佯攻已使用' : '没有使用佯攻')
-    : serve ? '本回合从影山发球开始' : '本回合在接球阶段结束';
+    : serve
+      ? '本回合从影山发球开始'
+      : '本回合在接球阶段结束';
   const counterLine = counter?.name
     ? '<p>末次反击　<strong>' +
       counter.name +
@@ -282,17 +317,23 @@ function recap() {
       '<div class="replay"><div class="replay-title">这一拍的过程</div>' +
       timeline +
       '</div><p>' +
-      (serve && !lastAttack ? serve.feedback : won ? cp.end : '西谷把球捡起来。“再来一次。看清黑尾的脚。”') +
+      (serve && !lastAttack
+        ? serve.feedback
+        : won
+          ? cp.end
+          : '西谷把球捡起来。“再来一次。看清黑尾的脚。”') +
       '</p><p><strong>' +
       (serve && !lastAttack
-        ? serve.result === 'pass' ? '盯住对方一传，接发后立即控制西谷。' : why
+        ? serve.result === 'pass'
+          ? '盯住对方一传，接发后立即控制西谷。'
+          : why
         : won
-        ? cp.gain
-        : !lastAttack
-          ? '防守提示 · 看紫色菱形再启动，见金色对勾松手。'
-          : counter?.defense?.kind === 'kill'
-            ? '防守提示 · 先移动，距离还差两个身位时再按空格扑救。'
-            : '提示 · ' + route.focus + '，下一拍先改变传球方向。') +
+          ? cp.gain
+          : !lastAttack
+            ? '防守提示 · 看紫色菱形再启动，见金色对勾松手。'
+            : counter?.defense?.kind === 'kill'
+              ? '防守提示 · 先移动，距离还差两个身位时再按空格扑救。'
+              : '提示 · ' + route.focus + '，下一拍先改变传球方向。') +
       '</strong></p>',
     [
       ['restart', serve ? '再发一球' : '再打一遍这一分'],
@@ -301,6 +342,16 @@ function recap() {
   );
 }
 function pause() {
+  if (serve?.practice) {
+    panel('发球训练暂停', '<p>' + $('practiceScore').textContent + '</p>', [
+      ['resume', '继续'],
+      ['serviceStats', '统计'],
+      ['serveAgain', '重练'],
+      ['serviceMenu', '换组'],
+      ['home', '退出'],
+    ]);
+    return;
+  }
   if (drill) {
     if (phase === 'drillDone') {
       drillSummary();
@@ -343,8 +394,8 @@ function pause() {
 function help() {
   panel(
     '打好这一分',
-    '<p><strong>R　影山发球</strong>　移动鼠标瞄准或点击右侧小场地。默认第一人称，V 换低位肩后，W 换球速。按住左键或空格抛球，金圈亮起松开。也可以轻点两次。对方接起后继续控制西谷。</p>' +
-    '<p><strong>01　西谷接球　WASD</strong>　W 向网前，S 后退，A / D 横移。也可点击或按住拖动我方场地。到位后松手，自动垫球。站稳更容易接到位。</p><p><strong>02　鱼跃　空格</strong>　差两个身位时沿移动方向扑出。松开方向再扑会朝来球伸手。滑地、起身时不能连续扑救。</p><p><strong>03　传球　A / S / D / F</strong>　东峰高球、月岛快攻、田中背传、日向后排负节奏。Q 让月岛佯攻。影山接球后，月岛补传两翼。</p><p><strong>04　进攻　鼠标 / W</strong>　点击落点或按 A / S / D 打左、中、右深区。W 切换轻吊。超时托球过网，设置可选不限时。第一次被拦回时按空格保护。</p><p><strong>05　防反　继续控制西谷</strong>　前排自动拦网。你守左侧深区和网前，影山、日向补中右。淡色区域是预判，虚线圈在过网后变实线。白色虚线是手臂可及范围。紫色菱形指示目标，橙色勉强、绿色可接、金色对勾表示已到位，蓝色由队友主防。拦网触手后跟着新圈，可跑过边线和底线。</p>',
+    '<p><strong>R　影山发球</strong>　移动鼠标瞄准或点击右侧小场地。默认第一人称，V 换低位肩后，W 切换控制跳发、强力跳发和跳飘球。跳飘球金圈提前，过网后横向飘移。按住左键或空格抛球，金圈亮起松开。也可以轻点两次。对方接起后继续控制西谷。</p>' +
+      '<p><strong>F　发球专项</strong>　主界面或实战瞄准时进入。每组 10 球，空格继续，B 查看统计。</p><p><strong>01　西谷接球　WASD</strong>　W 向网前，S 后退，A / D 横移。也可点击或按住拖动我方场地。到位后松手，自动垫球。站稳更容易接到位。</p><p><strong>02　鱼跃　空格</strong>　差两个身位时沿移动方向扑出。松开方向再扑会朝来球伸手。滑地、起身时不能连续扑救。</p><p><strong>03　传球　A / S / D / F</strong>　东峰高球、月岛快攻、田中背传、日向后排负节奏。Q 让月岛佯攻。影山接球后，月岛补传两翼。</p><p><strong>04　进攻　鼠标 / W</strong>　点击落点或按 A / S / D 打左、中、右深区。W 切换轻吊。超时托球过网，设置可选不限时。第一次被拦回时按空格保护。</p><p><strong>05　防反　继续控制西谷</strong>　前排自动拦网。你守左侧深区和网前，影山、日向补中右。淡色区域是预判，虚线圈在过网后变实线。白色虚线是手臂可及范围。紫色菱形指示目标，橙色勉强、绿色可接、金色对勾表示已到位，蓝色由队友主防。拦网触手后跟着新圈，可跑过边线和底线。</p>',
     [
       ['resume', '回到球场'],
       ['settings', '比赛设置'],
@@ -365,7 +416,12 @@ $('panel').onclick = (e) => {
     return;
   }
   closePanel();
-  if (key === 'lessons') drillMenu();
+  if (key === 'serviceMenu') serviceMenu();
+  else if (key === 'serviceStats') serviceReport();
+  else if (key === 'matchStats') serviceReport(true);
+  else if (key === 'serveAgain') startServicePractice(serve.practice.kind);
+  else if (key.startsWith('serviceTask')) startServicePractice(Number(key.at(-1)));
+  else if (key === 'lessons') drillMenu();
   else if (key.startsWith('lesson')) startDrill(Number(key.at(-1)));
   else if (key === 'again') startDrill(drill.kind);
   else if (key === 'home') newGame(0);
@@ -389,6 +445,17 @@ function act(k) {
     settings();
     return;
   }
+  if (k === 'F' && ['ready', 'serveAim', 'serviceReview'].includes(phase)) return serviceMenu();
+  if (
+    k === 'B' &&
+    (['ready', 'serveAim', 'serviceReview'].includes(phase) || (serve && phase === 'result'))
+  )
+    return serviceReport();
+  if (phase === 'serviceReview') {
+    if (k === ' ') nextServiceTask();
+    return;
+  }
+  if (serve?.practice && phase === 'counterPass') return;
   if (k === 'R' && (phase === 'ready' || (serve && phase === 'result'))) {
     beginServe(phase === 'result');
     return;
@@ -396,7 +463,7 @@ function act(k) {
   if (serving()) {
     if (k === ' ') tossServe('keyboard');
     else if (phase === 'serveAim' && (k === 'V' || k === 'W')) {
-      if (k === 'W') serve.power = !serve.power;
+      if (k === 'W') selectServeType((serveType() + 1) % 3);
       if (k === 'V') serve.first = !serve.first;
       ui();
     }
@@ -442,7 +509,7 @@ window.addEventListener('keydown', (e) => {
     e.ctrlKey ||
     e.altKey ||
     e.metaKey ||
-    ![' ', 'A', 'S', 'D', 'F', 'W', 'Q', 'T', 'G', 'R', 'V', 'ESCAPE'].includes(k)
+    ![' ', 'A', 'S', 'D', 'F', 'W', 'Q', 'T', 'G', 'R', 'V', 'B', 'ESCAPE'].includes(k)
   )
     return;
   e.preventDefault();
@@ -469,7 +536,7 @@ function locate(e) {
   return floorXY(x, y);
 }
 function pointer(e, click) {
-  if (stopped) return;
+  if (stopped || (serve?.practice && phase === 'counterPass')) return;
   if (serving()) {
     if (click && phase === 'serveToss' && serve.input === 'tap') tossServe(e.pointerId);
     else pointServe(e, click);

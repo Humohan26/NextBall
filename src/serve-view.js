@@ -7,12 +7,14 @@ function serveProjection() {
     wide = serveReturn();
   // 头部沿助跑方向前移，蹬地前先屈膝。抬眼追球在起跳时逐渐回正。
   const flying = phase === 'serveFlight';
-  const age = flying ? serve.contact : phase === 'serveToss' ? t : 0;
+  const age =
+    (flying ? serve.contact : phase === 'serveToss' ? t : 0) * (serveBeat / serveTiming());
   const run = smoothServe((age - 0.12) / 0.78);
   const dip = smoothServe((age - 0.39) / 0.22) * (1 - smoothServe((age - 0.61) / 0.16));
   const rise = smoothServe((age - 0.62) / 0.43);
   const land = flying ? smoothServe((t - 0.055) / 0.31) : 0;
-  const height = 0.79 * rise * (1 - land) - 0.23 * dip - 0.09 * Math.sin(PI * land);
+  const height =
+    (serve.float ? 0.55 : 0.79) * rise * (1 - land) - 0.23 * dip - 0.09 * Math.sin(PI * land);
   const track = 48 * smoothServe(age / 0.48) * (1 - rise) - 20 * rise;
   const stride = 5 * Math.sin(age * 22) * Math.sin(run * PI);
   return (x, y, z = 0) => {
@@ -96,6 +98,7 @@ function serveRadar() {
     line(x, y + (i * side) / 3, x + side, y + (i * side) / 3, '#c8faff99', i === 3 ? 4 : 2);
   for (let i = 0; i < 4; i++)
     line(x + (i * side) / 3, y, x + (i * side) / 3, y + side, '#c8faff66', 1.5);
+  if (serve.practice) markServiceTarget(x, y, k);
   for (let i = 0; i < 6; i++) {
     const p = opp[i],
       u = x + side / 2 + p.x * k,
@@ -183,9 +186,12 @@ function serveCloseup(project, wide) {
   const s = serve,
     side = smoothServe(s.camera),
     flying = phase === 'serveFlight';
-  const age = flying ? s.contact : phase === 'serveToss' ? t : 0;
+  const age = (flying ? s.contact : phase === 'serveToss' ? t : 0) * (serveBeat / serveTiming());
   const jump = smoothServe((age - 0.5) / 0.42);
-  const swing = s.release === null ? 0 : smoothServe((age - s.contact + 0.15) / 0.15);
+  const swing =
+    s.release === null
+      ? 0
+      : smoothServe((age - s.contact * (serveBeat / serveTiming()) + 0.15) / 0.15);
   const load = smoothServe((age - 0.18) / 0.46);
   const follow = flying ? smoothServe((t - 0.055) / 0.23) : 0;
   const rise = smoothServe(age / 0.35);
@@ -216,9 +222,9 @@ function serveCloseup(project, wide) {
     c.restore();
   }
   const highX = lerp(91, x + 11 * f, wind),
-    highY = lerp(482, y - 190 * f, wind) - 124 * Math.sin(wind * PI);
+    highY = lerp(482, y - 190 * f, wind) - (s.float ? 75 : 124) * Math.sin(wind * PI);
   const lowX = lerp(490, 845, wind),
-    lowY = lerp(490, 151, wind) - 124 * Math.sin(PI * wind);
+    lowY = lerp(490, 151, wind) - (s.float ? 75 : 124) * Math.sin(PI * wind);
   const bx = lerp(lowX, highX, side),
     by =
       lerp(lowY, highY, side) +
@@ -254,7 +260,7 @@ function serveCloseup(project, wide) {
     const points = s.history.map((p) => project(...p));
     if (k === 1)
       for (let i = 1; i < points.length; i++)
-        shape([points[i - 1], points[i]], null, '#fff4b685', i * 2, false);
+        shape([points[i - 1], points[i]], null, s.float ? '#67ffefaa' : '#fff4b685', i * 2, false);
     if (t < 0.22) {
       speedLines(clamp(1 - t * 4));
     }
@@ -262,13 +268,13 @@ function serveCloseup(project, wide) {
       u,
       v,
       lerp(r, Math.max(14, scale * 0.177), k),
-      0.55 + s.contact * 3 + t * 14,
+      0.55 + s.contact * (serveBeat / serveTiming()) * 3 + t * (s.float ? 0.45 : 14),
       wide,
       t < 0.22 ? r + 15 + t * 160 : 0,
       '#fffed996',
     );
   } else {
-    const error = Math.abs(age - serveBeat);
+    const error = age ? Math.abs(t - serveTiming()) : Infinity;
     closeBall(
       bx,
       by,
@@ -293,9 +299,10 @@ function serveCloseup(project, wide) {
 }
 
 function serveMeter() {
+  const beat = serveTiming();
   const half = serveWindow(),
     now = serve.release ?? t;
-  const onTime = Math.abs(now - serveBeat) <= half;
+  const onTime = Math.abs(now - beat) <= half;
   const label =
     serve.release !== null
       ? '挥臂'
@@ -303,20 +310,20 @@ function serveMeter() {
         ? serve.input === 'tap'
           ? '再按一次！'
           : '松开！'
-        : now > serveBeat
+        : now > beat
           ? '偏晚'
           : now < 0.37
             ? '抛球'
             : now < 0.68
               ? '助跑'
               : '起跳';
-  const col = onTime ? yellow : now > serveBeat ? red : mint;
+  const col = onTime ? yellow : now > beat ? red : mint;
   box(493, 545, 454, 103, '#081831ef', 16);
   txt(label, 720, 577, 24, col);
-  const scale = 390 / (serveBeat + 0.46);
+  const scale = 390 / (beat + 0.46);
   box(525, 607, 390, 10, '#3b536c', 5);
-  box(525 + (serveBeat - half) * scale, 607, 2 * half * scale, 10, yellow, 4);
-  box(525 + (serveBeat - half * 0.46) * scale, 604, half * 0.92 * scale, 16, '#fff5b8', 4);
+  box(525 + (beat - half) * scale, 607, 2 * half * scale, 10, yellow, 4);
+  box(525 + (beat - half * 0.46) * scale, 604, half * 0.92 * scale, 16, '#fff5b8', 4);
   oval(525 + now * scale, 612, 9, 10, '#fff', ink, 3);
 }
 
@@ -344,21 +351,31 @@ function drawServe() {
     const [u, v, k] = project(...serve.target);
     serveAimMarker(u, v, k * (serve.power ? 0.61 : 0.45), Math.max(7, k * 0.14));
     serveRadar();
+    if (serve.practice) serviceProgress();
     box(28, 24, 270, 87, '#081931ef', 14);
     txt('09    /    影山飞雄', 48, 50, 18, mint, 'left');
     txt(serve.first ? '第一人称   ·   持球' : '低位肩后   ·   瞄准', 48, 82, 21, 'white', 'left');
     const edge = Math.min(4.5 - Math.abs(serve.target[0]), 9 + serve.target[1]);
-    const msg = serve.power
-      ? edge < 0.5
-        ? '强力跳发   /   压线有出界风险'
-        : '强力跳发   /   球速快，落点偏差大'
-      : '控制跳发   /   落点稳，留意接缝';
+    const msg = serve.float
+      ? '跳飘球   /   低抛，过网后横向飘移'
+      : serve.power
+        ? edge < 0.5
+          ? '强力跳发   /   压线有出界风险'
+          : '强力跳发   /   球速快，落点偏差大'
+        : '控制跳发   /   落点稳，留意接缝';
     const cx = lerp(830, 720, smoothServe(serve.camera));
     box(cx - 199, 584, 398, 56, '#07182de9', 12);
     txt(msg, cx, 612, 19, serve.power ? yellow : mint);
   } else if (phase === 'serveToss') serveMeter();
   else {
     box(510, 564, 420, 58, '#081931f5', 12);
-    txt(serve.feedback, 720, 593, 22, yellow);
+    const floating = serve.float && ball[1] < -1;
+    txt(
+      floating ? serve.feedback + (serve.drift > 0 ? '  ↗ 右飘' : '  ↖ 左飘') : serve.feedback,
+      720,
+      593,
+      22,
+      floating ? mint : yellow,
+    );
   }
 }

@@ -2,12 +2,26 @@
 let serve = null;
 const serving = () => phase?.startsWith('serve');
 const serveBeat = 1.06;
-const serveWindow = () => [0.205, 0.165, 0.125][prefs.control] * (serve.power ? 0.84 : 1);
-const serveStyle = () => (serve.power ? '强力跳发' : '控制跳发');
+const serveTiming = () => (serve.float ? 0.88 : serveBeat);
+const serveWindow = () =>
+  [0.205, 0.165, 0.125][prefs.control] * (serve.power ? 0.84 : serve.float ? 0.93 : 1);
+const serveStyles = ['控制跳发', '强力跳发', '跳飘球'];
+const serveType = () => (serve.float ? 2 : serve.power ? 1 : 0);
+const serveStyle = () => serveStyles[serveType()];
+function selectServeType(type) {
+  serve.float = type === 2;
+  serve.power = type === 1;
+}
+// 过网后先轻微反向摆动，再向另一侧偏移。发球时一次采样，绘制与接发共用此曲线。
+function floatOffset(f) {
+  if (!serve.drift) return 0;
+  const u = clamp((f - serve.cross) / (1 - serve.cross));
+  return serve.drift * (smoothServe((u - 0.26) / 0.68) - 0.23 * Math.sin(PI * u) ** 2);
+}
 const serveMap = { x: 1198, y: 177, side: 198 };
 const smoothServe = (u) => clamp(u) ** 2 * (3 - 2 * clamp(u));
 
-function beginServe(retry = false) {
+function beginServe(retry = false, practice = null) {
   const old = retry && serve;
   newGame(0);
   round = 1;
@@ -20,6 +34,8 @@ function beginServe(retry = false) {
     target: old ? [...old.target] : [1.56, -6.35],
     first: old?.first ?? true,
     power: old?.power ?? false,
+    float: old?.float ?? false,
+    practice,
     camera: old && !old.first ? 1 : 0,
     input: null,
     release: null,
@@ -36,6 +52,7 @@ function beginServe(retry = false) {
   Object.assign(team[5], { x: 1.7, y: 6.65 });
   team[1].x = -0.72;
   ball = [-0.9, 11.66, 1.12];
+  if (practice) prepareServiceTask(practice, old);
   phaseTo('serveAim');
   sound(1590, 0.25, 'sine', 1730, 0.065);
 }
@@ -45,10 +62,15 @@ function serveUI() {
   if (phase === 'serveAim') {
     info(
       label,
-      '瞄准空当，按住左键抛球',
-      '鼠标瞄准。金圈亮起时松开，越接近中心越准。',
+      serve.practice ? serviceGoal() : '瞄准空当，按住左键抛球',
+      serve.float
+        ? '低抛快出手，金圈更早亮起。给边线留出飘移空间。'
+        : '鼠标瞄准。金圈亮起时松开，越接近中心越准。',
       btn('V', serve.first ? '第一人称' : '低位肩后', '切换视角', 'training') +
-        btn('W', serveStyle(), '切换球速', 'training') +
+        btn('W', serveStyle(), '切换发球方式', 'training') +
+        (serve.practice
+          ? btn('B', '本组数据', '发球统计', 'training')
+          : btn('F', '发球专项', '3 组 · 战术统计', 'training')) +
         btn(' ', '按住抛球', '也可长按场内左键', 'gold single'),
     );
   } else if (phase === 'serveToss') {
@@ -65,7 +87,12 @@ function serveUI() {
         : '<span class="aim-hint">抛球　 / 　助跑　 / 　起跳　 / 　击球</span>',
     );
   } else {
-    info(label, serve.feedback, '观察音驹一传，准备接管西谷。', '');
+    info(
+      label,
+      serve.feedback,
+      serve.practice ? '观察接发人和二传的选择。' : '观察音驹一传，准备接管西谷。',
+      '',
+    );
   }
 }
 
@@ -120,7 +147,7 @@ function releaseServe(input) {
     return;
   }
   serve.release = t;
-  serve.contact = Math.max(0.83, t + 0.095);
+  serve.contact = Math.max(serve.float ? 0.69 : 0.83, t + 0.095);
   ui();
 }
 function resetToss() {
@@ -136,31 +163,39 @@ function resetToss() {
 function strikeServe() {
   const s = serve,
     power = s.power,
-    delta = s.release - serveBeat;
+    delta = s.release - serveTiming();
   const miss = Math.max(0, Math.abs(delta) - serveWindow());
   const precision = Math.abs(delta) / serveWindow();
   s.clean = clamp(1 - precision);
   // 大力斜发的飞行距离更长，越靠底角，瞄准时越要给边线留余量。
   const diagonal = (Math.abs(s.target[0]) / 4.5) ** 2 * (-s.target[1] / 9) ** 2;
   const spread =
-    (power ? 0.4 : 0.18) * (1 - 0.48 * s.clean) + (power ? 0.37 : 0.09) * diagonal + miss * 3.9;
+    (power ? 0.4 : s.float ? 0.25 : 0.18) * (1 - 0.48 * s.clean) +
+    (power ? 0.37 : 0.09) * diagonal +
+    miss * 3.9;
   const x = s.target[0] + (rand() * 2 - 1) * spread;
   const y = s.target[1] + (rand() * 2 - 1) * spread - Math.sign(delta) * miss * 10;
   const depth = Math.max(1.6, -y);
-  const end = [x, -depth, 0];
-  const h = 3.16 - Math.min(0.46, miss * 1.4);
+  s.cross = 8.53 / (8.53 + depth);
+  s.drift = s.float
+    ? (rand() < 0.5 ? -1 : 1) * (0.17 + 0.27 * rand()) * (0.52 + 0.83 * s.clean)
+    : 0;
+  s.straightX = x;
+  const end = [x + s.drift, -depth, 0];
+  const h = (s.float ? 2.94 : 3.16) - Math.min(0.46, miss * 1.4);
   ball = [-0.55, 8.53, h];
   const u = ball[1] / (ball[1] + depth);
-  const clearance = (power ? 0.24 : 0.43) + Math.min(0, delta + serveWindow()) * 4.4;
+  const clearance =
+    (power ? 0.24 : s.float ? 0.3 : 0.43) + Math.min(0, delta + serveWindow()) * 4.4;
   const arc = Math.max(0.18, (2.54 + clearance - h * (1 - u)) / (4 * u * (1 - u)));
   const netZ = h * (1 - u) + 4 * arc * u * (1 - u);
   const duration =
-    (power ? 0.75 : 0.94) +
+    (power ? 0.75 : s.float ? 1.01 : 0.94) +
     (depth - 6) * 0.025 +
     (arc - 1.2) * 0.095 -
     s.clean * (power ? 0.072 : 0.055);
   const netFault = netZ < 2.54;
-  const out = Math.abs(x) > 4.5 || depth > 9;
+  const out = Math.abs(end[0]) > 4.5 || depth > 9;
   const timing =
     precision < 0.46
       ? '最佳击球点'
@@ -170,6 +205,8 @@ function strikeServe() {
           ? '出手偏早'
           : '出手偏晚';
   s.feedback = serveStyle() + ' · ' + timing;
+  s.timing = timing;
+  s.offset = Math.round(delta * 1000);
   s.landing = end;
   s.netZ = netZ;
 
@@ -188,10 +225,15 @@ function strikeServe() {
   s.quality = read.quality;
   shot = { ...read, duration, result: s.result === 'pass' ? 'save' : s.result };
   const f = netFault ? u : s.result === 'pass' ? read.fraction : 1;
-  const dest = [lerp(ball[0], x, f), lerp(ball[1], end[1], f), h * (1 - f) + 4 * arc * f * (1 - f)];
+  s.fraction = f;
+  const dest = [
+    lerp(ball[0], x, f) + floatOffset(f),
+    lerp(ball[1], end[1], f),
+    h * (1 - f) + 4 * arc * f * (1 - f),
+  ];
   fly(dest, duration * f, arc * f * f);
   s.history = [];
-  sound(power ? 390 : 310, 0.16, 'triangle', 48, 0.35);
+  sound(power ? 390 : s.float ? 540 : 310, 0.16, 'triangle', 48, 0.35);
   sound(123, 0.18, 'sine', 38, 0.3);
   phaseTo('serveFlight');
 }
@@ -204,7 +246,7 @@ function tickServe(dt) {
   if (phase === 'serveToss') {
     if ((t >= 0.26 && t - dt < 0.26) || (t >= 0.56 && t - dt < 0.56))
       sound(110, 0.09, 'triangle', 53, 0.1);
-    if (t >= serveBeat + 0.46 && s.release === null) releaseServe(s.input);
+    if (t >= serveTiming() + 0.46 && s.release === null) releaseServe(s.input);
     if (s.release !== null && t >= s.contact) strikeServe();
     return;
   }
@@ -212,6 +254,10 @@ function tickServe(dt) {
   const age = Math.max(0, t - 0.055);
   const u = clamp(age / flight.d);
   moveBall(u);
+  if (s.float) {
+    const f = u * s.fraction;
+    ball[0] = lerp(flight.a[0], s.straightX, f) + floatOffset(f);
+  }
   s.history.push([...ball]);
   if (s.history.length > 7) s.history.shift();
   for (let i = 0; i < 3; i++) {
@@ -237,18 +283,21 @@ function tickServe(dt) {
     stats.saved++;
     sound(221, 0.11, 'triangle', 80);
     startCounter(s.quality);
+    recordService(counter);
   } else {
     if (s.result === 'net') {
       netPulse = 1;
       sound(85, 0.19);
     }
+    recordService(null);
+    if (s.practice) return reviewService();
     finish(
       s.result === 'ace',
       s.result === 'ace'
         ? '发球直接得分！'
         : s.result === 'net'
           ? '发球下网，等金圈亮起再松手。'
-          : s.release > serveBeat + serveWindow()
+          : s.release > serveTiming() + serveWindow()
             ? '出手偏晚，球飞出界。试着提前松手。'
             : '发球出界，瞄准时给边线留些余量。',
     );

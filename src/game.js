@@ -160,7 +160,7 @@ function ambience() {
 }
 function mixCrowd() {
   if (!crowd) return;
-  const live = on && !stopped && !['ready', 'result', 'drillDone'].includes(phase);
+  const live = on && !stopped && !['ready', 'result', 'drillDone', 'serviceReview'].includes(phase);
   const level = live ? 0.023 * (1 - focusLevel * 0.92) : 0;
   if (mixCrowd.last !== undefined && level !== 0 && Math.abs(mixCrowd.last - level) < 0.001) return;
   if (level === mixCrowd.last) return;
@@ -682,7 +682,7 @@ function finish(ok, msg) {
 }
 let focusLevel = 0;
 function tick(dt) {
-  if (stopped) return;
+  if (stopped || phase === 'serviceReview') return;
   // 辅助放缓来球，玩家走位和鱼跃仍按实际时间响应。
   const inputDt = dt;
   if (drill && ['counterHit', 'counterDig'].includes(phase)) trackDefense(dt);

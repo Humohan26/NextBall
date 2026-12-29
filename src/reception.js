@@ -11,6 +11,10 @@ const receptionSkills = [
 
 function readReception(end, arc, duration) {
   const { touch, fraction } = interceptPoint(end, arc);
+  // 接球者在球落地前触球，因此只结算届时已发生的飘移。
+  const bend = floatOffset(fraction);
+  touch[0] += bend - (serve.drift || 0) * fraction;
+  const adjustment = Math.abs(bend);
   const available = duration * fraction;
   const speed = Math.hypot(ball[0] - end[0], ball[1] - end[1]) / duration;
   const force = clamp((speed - 14) / 8);
@@ -23,7 +27,7 @@ function readReception(end, arc, duration) {
     const pace = (skill.speed + (prefs.ai - 1) * 0.22) * (retreat ? 0.84 : 1);
     const turn =
       i < 3 ? 0.065 + 0.12 * clamp(Math.abs(dx) / 1.4) : 0.05 + 0.07 * force * clamp(-dy - 0.6);
-    const reaction = skill.delay + (retreat ? turn : 0) + force * 0.043;
+    const reaction = skill.delay + (retreat ? turn : 0) + force * 0.043 + adjustment * 0.27;
     // 高速深球转身追到底线需先制动，减去这段反应时间后再判断触球。
     const capacity = skill.arm + pace * Math.max(0, available - reaction);
     const cost = dist / capacity;
@@ -71,22 +75,25 @@ function readReception(end, arc, duration) {
       (p.retreat ? 0.075 : 0) -
       (seam ? 0.09 : 0) -
       force * (0.18 + 0.15 * body) -
+      adjustment * (0.31 + (seam ? 0.16 : 0)) -
       0.065 * serve.clean,
   );
   const action =
     p.cost > 0.85
       ? '飞扑'
-      : seam
-        ? '接缝抢球'
-        : body > 0.38 && force > 0.45
-          ? '追身接球'
-          : p.retreat
-            ? '后撤接球'
-            : rushed > 0.44
-              ? '仓促接球'
-              : Math.abs(p.dx) > 1
-                ? '横移接球'
-                : '稳住一传';
+      : adjustment > 0.16 && !seam
+        ? '追飘调整'
+        : seam
+          ? '接缝抢球'
+          : body > 0.38 && force > 0.45
+            ? '追身接球'
+            : p.retreat
+              ? '后撤接球'
+              : rushed > 0.44
+                ? '仓促接球'
+                : Math.abs(p.dx) > 1
+                  ? '横移接球'
+                  : '稳住一传';
   return {
     plans,
     idx: lead,

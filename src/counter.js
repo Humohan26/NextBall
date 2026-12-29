@@ -437,6 +437,7 @@ function tickCounter() {
   switch (phase) {
     case 'counterPass':
       chooseCounterRoute();
+      if (serve?.practice) reviewService();
       break;
     case 'counterSet':
       launchCounter();

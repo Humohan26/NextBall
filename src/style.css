@@ -665,3 +665,56 @@ header #settings {
 #actions .settings {
   max-width: 150px;
 }
+#actions:has([data-key='F'].training) button,
+#actions:has([data-key='V']) button {
+  padding: 0 8px;
+  white-space: nowrap;
+  font-size: 20px;
+}
+.panel:has(.service-report) {
+  width: 890px;
+  padding: 22px 34px;
+}
+.panel:has(.service-report) h1 {
+  font-size: 32px;
+  margin: 6px 0;
+}
+.panel:has(.service-report) .row { margin-top: 16px; }
+.serve-analysis {
+  display: grid;
+  grid-template-columns: 190px 1fr;
+  gap: 22px;
+  align-items: center;
+  margin: 14px 0;
+}
+.serve-analysis p {
+  font-size: 16px;
+  margin: 7px 0 0;
+  line-height: 1.35;
+}
+.serve-analysis p span { color: #ffda5e; }
+.serve-analysis p b { color: #54f3d8; }
+.serve-table > div, .serve-log > div {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr 0.8fr 1.2fr 0.8fr 1.2fr;
+  padding: 6px 10px;
+  font-size: 16px;
+  text-align: center;
+  border-bottom: 1px solid #abcfff20;
+}
+.serve-table > div:first-child { color: #85e8db; }
+.serve-log {
+  max-height: 156px;
+  overflow-y: auto;
+  background: #09192c;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  scrollbar-color: #4e708a #12213a;
+}
+.serve-log > div {
+  grid-template-columns: 50px 110px 122px 185px 1fr;
+  line-height: 26px;
+  text-align: left;
+}
+.serve-log span:first-child { color: #78efdc; text-align: center; }
+.service-report small { color: #bbcee0; font-size: 15px; }
