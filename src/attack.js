@@ -48,11 +48,15 @@ function prepareDefense(route) {
 }
 
 // 从手臂能触球的高度倒推截球点，避免以最终落地位置代替第一触。
-function readBackcourt(dest, arc, duration) {
+function interceptPoint(dest, arc) {
   const height = ball[2];
   const fraction =
     (4 * arc - height + Math.sqrt((height - 4 * arc) ** 2 + 16 * arc * (height - 0.65))) / (8 * arc);
   const touch = [lerp(ball[0], dest[0], fraction), lerp(ball[1], dest[1], fraction)];
+  return { touch, fraction };
+}
+function readBackcourt(dest, arc, duration) {
+  const { touch, fraction } = interceptPoint(dest, arc);
   const plans = backPlan.map(({ delay, speed, arm }, i) => {
     const p = opp[i + 3];
     const dx = touch[0] - p.x,

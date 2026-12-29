@@ -31,7 +31,17 @@ const { launch, entry, screenshot } = require('../scripts/check-entry.cjs');
     assert.equal(await step(18), 'serveAim');
     assert.ok(await p.evaluate(() => opp.every((o) => !o.jump) && team[4].n === 9));
     await snap('first');
+    const fpAim = await p.evaluate(() => serveProjection()(1.66, -7));
+    await p.mouse.move(...(await xy(...fpAim)));
+    assert.ok(
+      await p.evaluate(
+        () => Math.abs(serve.target[0] - 1.66) < 0.05 && Math.abs(serve.target[1] + 7) < 0.1,
+      ),
+    );
     await step(65);
+    assert.ok(await p.evaluate(() => serve.first && serve.camera === 0));
+    await press('v');
+    await step(30);
     await snap('shoulder');
     const aim = await p.evaluate(() => serveProjection()(-1.2, -6.3));
     await p.mouse.move(...(await xy(...aim)));
@@ -61,7 +71,7 @@ const { launch, entry, screenshot } = require('../scripts/check-entry.cjs');
     await p.mouse.up();
     assert.equal(await step(8), 'serveFlight');
     await snap('first-hit');
-    assert.ok(await p.evaluate(() => serve.power && serve.result === 'pass' && shot.idx === 1));
+    assert.ok(await p.evaluate(() => serve.power && serve.result === 'pass' && shot.idx === 4));
     assert.equal(await step(49), 'counterPass');
     assert.ok(
       await p.evaluate(() => counter.first === 4 && counter.passer === 1 && counter.fromServe),
@@ -90,6 +100,25 @@ const { launch, entry, screenshot } = require('../scripts/check-entry.cjs');
     await press('Escape');
     await p.locator('[data-do=home]').click();
     assert.ok(await p.evaluate(() => serve === null && phase === 'ready'));
+    // 同一种子和站位下，金圈中央的发球应更快，落点误差更小。
+    assert.ok(
+      await p.evaluate(() => {
+        function hit(offset) {
+          seed = 5171;
+          beginServe();
+          serve.power = true;
+          serve.release = serveBeat + offset * serveWindow();
+          strikeServe();
+          return [
+            shot.duration,
+            Math.hypot(serve.target[0] - serve.landing[0], serve.target[1] - serve.landing[1]),
+          ];
+        }
+        const center = hit(0),
+          edge = hit(0.96);
+        return center[0] < edge[0] && center[1] < edge[1];
+      }),
+    );
     const matrix = await p.evaluate(() => {
       on = false;
       const totals = { pass: 0, out: 0, net: 0, ace: 0 },
@@ -138,7 +167,21 @@ const { launch, entry, screenshot } = require('../scripts/check-entry.cjs');
                 grades.add(passGrade(counter.quality));
                 advance(['counterSet', 'counterHit']);
                 routes.add(counter.id);
-                if (counter.quality < 0.47 && !['free', 'yamamoto'].includes(counter.id))
+                const { pressure, first: receiverId, passer, id } = counter;
+                if (!pressure.options.includes(id)) throw Error('选择了不可用的攻手');
+                if (
+                  passer === 1 &&
+                  (id === 'kenma' || id === 'fukunaga' || (id === 'lev' && counter.quality < 0.78))
+                )
+                  throw Error('补传越权');
+                if (receiverId === 3 && id === 'fukunaga') throw Error('后排接发后未完成助跑');
+                if (pressure.pin && Math.sign(team[1].x) !== pressure.pin)
+                  throw Error('月岛提前并拦方向错误');
+                if (pressure.free && counter.wall?.length) throw Error('机会球不该拦网');
+                if (
+                  counter.quality < 0.47 &&
+                  !['free', 'yamamoto', 'rightHigh'].includes(counter.id)
+                )
                   throw Error('离网分配错误');
                 if (counter.quality < 0.22 && counter.id !== 'free')
                   throw Error('极限救球分配错误');
@@ -165,8 +208,9 @@ const { launch, entry, screenshot } = require('../scripts/check-entry.cjs');
         defended,
       };
     });
-    assert.deepEqual(matrix.first, [3, 4, 5]);
+    assert.deepEqual(matrix.first, [0, 1, 2, 3, 4, 5]);
     assert.equal(matrix.grades.length, 4);
+    assert.equal(matrix.routes.length, 6);
     assert.ok(Object.values(matrix.totals).every((v) => v > 0) && matrix.defended > 0);
     assert.deepEqual(errors, []);
     console.log('Serve checks', matrix);

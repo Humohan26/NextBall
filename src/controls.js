@@ -176,7 +176,7 @@ function ui() {
                 ? '跑到位后松手，差两个身位可按空格飞扑。'
                 : homeShort[r.owner] + '在跟球，守好左侧空当。'
               : reading
-                ? '前排自动拦网。守住左半场，留意网前。'
+                ? r.fromServe ? r.pressure.hint : '前排自动拦网。守住左半场，留意网前。'
                 : '注意攻手挥臂，提前调整站位。',
       );
       break;
@@ -258,7 +258,7 @@ function recap() {
     ? '<p>末次反击　<strong>' +
       counter.name +
       '</strong>　' +
-      (counter.defense?.text || '研磨完成组织') +
+      (counter.defense?.text || (counter.passer === 1 ? '黑尾完成补传' : '研磨完成组织')) +
       '</p>'
     : '';
   panel(
@@ -343,7 +343,7 @@ function pause() {
 function help() {
   panel(
     '打好这一分',
-    '<p><strong>R　影山发球</strong>　移动鼠标瞄准或点击右侧小场地。V 换视角，W 换球速。按住左键或空格抛球，金圈亮起松开。也可以轻点两次。对方接起后继续控制西谷。</p>' +
+    '<p><strong>R　影山发球</strong>　移动鼠标瞄准或点击右侧小场地。默认第一人称，V 换低位肩后，W 换球速。按住左键或空格抛球，金圈亮起松开。也可以轻点两次。对方接起后继续控制西谷。</p>' +
     '<p><strong>01　西谷接球　WASD</strong>　W 向网前，S 后退，A / D 横移。也可点击或按住拖动我方场地。到位后松手，自动垫球。站稳更容易接到位。</p><p><strong>02　鱼跃　空格</strong>　差两个身位时沿移动方向扑出。松开方向再扑会朝来球伸手。滑地、起身时不能连续扑救。</p><p><strong>03　传球　A / S / D / F</strong>　东峰高球、月岛快攻、田中背传、日向后排负节奏。Q 让月岛佯攻。影山接球后，月岛补传两翼。</p><p><strong>04　进攻　鼠标 / W</strong>　点击落点或按 A / S / D 打左、中、右深区。W 切换轻吊。超时托球过网，设置可选不限时。第一次被拦回时按空格保护。</p><p><strong>05　防反　继续控制西谷</strong>　前排自动拦网。你守左侧深区和网前，影山、日向补中右。淡色区域是预判，虚线圈在过网后变实线。白色虚线是手臂可及范围。紫色菱形指示目标，橙色勉强、绿色可接、金色对勾表示已到位，蓝色由队友主防。拦网触手后跟着新圈，可跑过边线和底线。</p>',
     [
       ['resume', '回到球场'],
@@ -397,10 +397,7 @@ function act(k) {
     if (k === ' ') tossServe('keyboard');
     else if (phase === 'serveAim' && (k === 'V' || k === 'W')) {
       if (k === 'W') serve.power = !serve.power;
-      if (k === 'V') {
-        serve.first = !serve.first;
-        serve.intro = false;
-      }
+      if (k === 'V') serve.first = !serve.first;
       ui();
     }
     return;

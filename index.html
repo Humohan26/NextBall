@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-  <title>下一球 · 单分篇 v1.2.0 · 追到最后一拍 · 乌野 × 音驹</title>
+  <title>下一球 · 单分篇 v1.2.1 · 追到最后一拍 · 乌野 × 音驹</title>
   <style>
     * {
   box-sizing: border-box;
@@ -723,7 +723,7 @@ header #settings {
   </div>
   <script>
     'use strict';
-    const edition = '单分篇 v1.2.0';
+    const edition = '单分篇 v1.2.1';
 // ── src/rules.js ──
 // 纯规则层。球场单位为米，屏幕坐标为逻辑像素。浏览器与 Node 测试共用这份实现。
 const perspective = { originX: 720, originY: 316, width: 78, depth: 23.2, height: 70, slope: 0.033 };
@@ -1546,11 +1546,15 @@ function prepareDefense(route) {
 }
 
 // 从手臂能触球的高度倒推截球点，避免以最终落地位置代替第一触。
-function readBackcourt(dest, arc, duration) {
+function interceptPoint(dest, arc) {
   const height = ball[2];
   const fraction =
     (4 * arc - height + Math.sqrt((height - 4 * arc) ** 2 + 16 * arc * (height - 0.65))) / (8 * arc);
   const touch = [lerp(ball[0], dest[0], fraction), lerp(ball[1], dest[1], fraction)];
+  return { touch, fraction };
+}
+function readBackcourt(dest, arc, duration) {
+  const { touch, fraction } = interceptPoint(dest, arc);
   const plans = backPlan.map(({ delay, speed, arm }, i) => {
     const p = opp[i + 3];
     const dx = touch[0] - p.x,
@@ -3040,23 +3044,34 @@ function weighted(items, weight) {
   return pickWeighted(items, weight, rand);
 }
 function startCounter(serveQuality) {
-  const first = shot.idx + 3,
+  const fromServe = serveQuality !== undefined;
+  const first = fromServe ? shot.idx : shot.idx + 3,
     passer = first === 4 ? 1 : 4;
   // 越接近防守边缘，越难控制一传。研磨接起时由黑尾接管第二球。
-  const quality = serveQuality ?? clamp(
-    1 -
-      (0.87 * shot.dist) / shot.saveRadius +
-      (tip ? 0.07 : 0) -
-      (chosen === 1 || chosen === 3 ? 0.055 : 0),
-  );
+  const quality =
+    serveQuality ??
+    clamp(
+      1 -
+        (0.87 * shot.dist) / shot.saveRadius +
+        (tip ? 0.07 : 0) -
+        (chosen === 1 || chosen === 3 ? 0.055 : 0),
+    );
   const deep = quality < 0.47 || (quality < 0.82 && rand() < 0.46);
   const setter = [
     clamp(1.48 + ball[0] * 0.09, 1.19, 1.83),
     deep ? -3.45 - (0.47 - quality) * 0.9 : -1.38 - (1 - quality) * 1.2,
     2.31,
   ];
-  counter = { first, passer, quality, setter, previous: counter?.id, defense: null, contacts: [first],
-    fromServe: serveQuality !== undefined };
+  counter = {
+    first,
+    passer,
+    quality,
+    setter,
+    previous: counter?.id,
+    defense: null,
+    contacts: [first],
+    fromServe,
+  };
   lastDefense =
     rivalsShort[first] +
     (quality < 0.22 ? '极限救起' : '一传' + passGrade(quality)) +
@@ -3080,23 +3095,42 @@ function startCounter(serveQuality) {
   bannerTime = 0;
   const p = opp[passer],
     distance = Math.hypot(p.x - setter[0], p.y - setter[1]);
-  fly(setter, Math.max(1.04, distance / 5.6 + 0.16), 1.08);
+  const passTime = Math.max(1.04, distance / 5.6 + 0.16);
+  if (fromServe) {
+    counter.pressure = planServeOffense(counter, passTime);
+    const pressure = counter.pressure;
+    rallyLog.push({
+      kind: 'reception',
+      text: rivalsShort[first] + shot.action + '，' + pressure.reason + '。',
+      tone: pressure.restricted ? 'good' : 'neutral',
+    });
+  }
+  fly(setter, passTime, 1.08);
   phaseTo('counterPass');
 }
 // 二传触球前的最后一步决定路线，但到出手才公开战术。
 function readCounterRoute() {
   const { quality: q, passer, setter, previous, first } = counter;
-  const available = counterRoutes.filter((r) => {
-    if (q < 0.22) return r.id === 'free';
-    if (r.id === 'free') return false;
-    if (r.id === 'kenma') return passer === 4 && setter[1] <= -3.15 && (!counter.fromServe || q >= 0.47);
-    if (r.id === 'lev') return q >= 0.62 && setter[1] > -3;
-    if (r.id === 'fukunaga') return q >= (counter.fromServe ? 0.47 : 0.36) && first !== 3;
-    return true;
-  });
+  const available = counter.fromServe
+    ? [...counterRoutes, rightHigh].filter((r) => counter.pressure.options.includes(r.id))
+    : counterRoutes.filter((r) => {
+        if (q < 0.22) return r.id === 'free';
+        if (r.id === 'free') return false;
+        if (r.id === 'kenma') return passer === 4 && setter[1] <= -3.15;
+        if (r.id === 'lev') return q >= 0.62 && setter[1] > -3;
+        if (r.id === 'fukunaga') return q >= 0.36 && first !== 3;
+        return true;
+      });
   if (drill?.feed) return counterRoutes.find((r) => r.id === drill.feed.route);
   return weighted(available, (r) => {
-    const fit = { yamamoto: 1.5 - q, lev: 1.65 * q, fukunaga: 1.08, kenma: 1.5, free: 1 }[r.id];
+    const fit = {
+      yamamoto: 1.5 - q,
+      lev: 1.65 * q,
+      rightHigh: 0.72,
+      fukunaga: 1.08,
+      kenma: 1.5,
+      free: 1,
+    }[r.id];
     const space = Math.max(...r.zones.map(zoneGap));
     const facing = Math.abs(team[1].x - (r.contact || setter)[0]) < 1.15;
     if (prefs.ai === 0) return fit * (r.id === 'kenma' || r.id === 'lev' ? 0.55 : 1);
@@ -3115,9 +3149,15 @@ function chooseCounterRoute() {
   Object.assign(counter, route);
   counter.contacts.push(passer);
   if (route.id === 'kenma') counter.contact = [...setter];
-  if (route.id === 'yamamoto' && q < 0.47) {
+  if (route.id === 'yamamoto' && (q < 0.47 || counter.pressure?.backup)) {
     counter.name = '山本调整攻';
     counter.set = 1.18;
+  }
+  if (counter.pressure?.restricted && route.id !== 'free') {
+    // 调整球需要等攻手重新助跑，出手位置较低，留给乌野更多并拦时间。
+    counter.set += 0.11;
+    counter.pace += 0.09;
+    counter.contact = [route.contact[0], route.contact[1], route.contact[2] - 0.13];
   }
   rallyLog.push({
     kind: 'counter',
@@ -3133,7 +3173,11 @@ function chooseCounterRoute() {
     return;
   }
   planBlock();
-  fly(route.contact, counter.set, route.id === 'lev' ? 0.33 : route.id === 'fukunaga' ? 0.69 : 0.94);
+  fly(
+    counter.contact,
+    counter.set,
+    route.id === 'lev' ? 0.33 : route.id === 'fukunaga' ? 0.69 : 0.94,
+  );
   phaseTo('counterSet');
 }
 // 球离开二传后，前排按传球距离和节奏并拢。预判误差在扣球前确定。
@@ -3155,24 +3199,27 @@ function planBlock() {
   if (!blockable() || drill?.feed) return;
   const middle = r.id === 'lev',
     wing = r.lane;
-  const readDelay = 0.08 + rand() * 0.14 + r.quality * 0.05;
-  const center = middle ? 0.49 : wing === 0 ? -2.62 : 1.02;
-  const timing = (rand() - 0.47) * 0.27;
+  const prepared = r.pressure?.restricted;
+  const readDelay = (0.08 + rand() * 0.14 + r.quality * 0.05) * (prepared ? 0.38 : 1);
+  const center = middle ? 0.49 : wing === 0 ? -2.62 : r.id === 'rightHigh' ? 2.51 : 1.02;
+  const timing = (rand() - 0.47) * (prepared ? 0.13 : 0.27);
   function assign(i, x, delay) {
     const lag = timing + (rand() - 0.5) * 0.16;
     r.wall.push({
       i,
-      x: x + (rand() - 0.5) * 0.42,
+      x: x + (rand() - 0.5) * (prepared ? 0.23 : 0.42),
       delay,
       peak: r.set + (r.id === 'fukunaga' ? 0.33 : 0.17) + lag,
     });
   }
   assign(1, center, readDelay);
-  if (!middle) assign(wing, wing === 0 ? -3.51 : 1.97, readDelay * 0.7);
+  if (!middle)
+    assign(wing, wing === 0 ? -3.51 : r.id === 'rightHigh' ? 3.37 : 1.97, readDelay * 0.7);
 }
 // 每行是左后、左前、左中接缝、中路、右侧的底权重。空当、手位再修正。
 const placement = {
   yamamoto: [34, 9, 23, 17, 17],
+  rightHigh: [32, 12, 20, 16, 20],
   lev: [30, 19, 22, 14, 15],
   fukunaga: [37, 7, 26, 16, 14],
   kenma: [6, 46, 18, 17, 13],
@@ -3208,7 +3255,8 @@ function pickTarget(r) {
     const wall = r.wall?.some((b) => Math.abs(team[b.i].x - cross) < 0.36 && team[b.i].y < 0.85);
     const gap = Math.min(4, zoneGap(zones[i]));
     if (prefs.ai === 0) return placement[r.id][i] * (i === 1 ? 0.63 : i === 0 ? 1.22 : 1);
-    if (prefs.ai === 2) return placement[r.id][i] * (0.52 + gap * 0.5) * (wall && i !== 1 ? 0.52 : 1);
+    if (prefs.ai === 2)
+      return placement[r.id][i] * (0.52 + gap * 0.5) * (wall && i !== 1 ? 0.52 : 1);
     return placement[r.id][i] * (0.79 + 0.13 * Math.min(3, gap)) * (wall && i !== 1 ? 0.85 : 1);
   });
   r.target = [...zones[index], 0.74];
@@ -3315,7 +3363,8 @@ function counterCross() {
   r.owner = leadOwner(r.target);
   rallyLog.push({
     kind: 'net',
-    text: r.readout + '，' + homeShort[r.owner] + '主防' + ways[r.dir] + (r.short ? '短球' : '') + '。',
+    text:
+      r.readout + '，' + homeShort[r.owner] + '主防' + ways[r.dir] + (r.short ? '短球' : '') + '。',
     tone: r.touch ? 'good' : 'warn',
   });
   fly(r.target, r.pace + (r.outside ? 0.44 : r.touch ? 0.23 : 0), r.dropArc);
@@ -3379,14 +3428,6 @@ function updateCounterPlayers(dt, u) {
   if (reading && u >= 0.76 && !r.plan) r.plan = readCounterRoute();
   if (setting && !r.target && flight.d - t <= 0.35) pickTarget(r);
   const after = hitting ? t : back || phase === 'counterBlock' ? r.netTime + t : 0;
-  const prep = [
-    [-3.84, -2.91],
-    [-0.95, -1.7],
-    [2.94, -2.62],
-    [1.32, -5.44],
-    [0.18, -4.16],
-    [3.48, -5.62],
-  ];
   const cover = [
     [-3.1, -2.15],
     [-1.15, -1],
@@ -3397,9 +3438,14 @@ function updateCounterPlayers(dt, u) {
   ];
   for (let i = 0; i < 6; i++) {
     const p = opp[i];
-    if (reading && i === r.first && t < 0.19) {
+    if (reading && i === r.first && t < (r.pressure?.recovery ?? 0.19)) {
       p.pose = 'dig';
       p.crouch = 0.97;
+      if (r.fromServe) {
+        const recovery = 1 - clamp(t / r.pressure.recovery);
+        p.dive = r.pressure.dive * recovery;
+        p.lean = r.pressure.lean * recovery;
+      }
       continue;
     }
     if (reading && i === r.passer) {
@@ -3417,7 +3463,9 @@ function updateCounterPlayers(dt, u) {
     if (!reading && i === r.attacker && (setting || after < 0.38)) {
       runTo(p, r.contact[0], r.contact[1], 6.85, dt);
       const soft = !blockable();
-      p.jump = soft ? 0 : 0.98 * (setting ? clamp(1 - (flight.d - t) / 0.3) : clamp(1 - after / 0.38));
+      p.jump = soft
+        ? 0
+        : 0.98 * (setting ? clamp(1 - (flight.d - t) / 0.3) : clamp(1 - after / 0.38));
       p.pose = soft ? 'set' : 'hit';
       p.crouch = soft ? 0.1 : setting && u < 0.55 ? 0.54 : 0;
       const load = setting ? clamp(1 - (flight.d - t) / 0.39) : clamp(1 - after / 0.34);
@@ -3426,33 +3474,38 @@ function updateCounterPlayers(dt, u) {
       p.windup = setting && !tap ? Math.sin(load * PI) * (r.id === 'yamamoto' ? 1 : 0.68) : 0;
       p.wrist = tap ? load : 0;
       p.lean =
-        (r.id === 'fukunaga' ? -0.66 : r.id === 'yamamoto' ? 0.34 : r.id === 'lev' ? -0.16 : -0.26) *
-        load;
+        (r.id === 'fukunaga'
+          ? -0.66
+          : r.id === 'yamamoto'
+            ? 0.34
+            : r.id === 'lev'
+              ? -0.16
+              : -0.26) * load;
       if (r.id === 'lev' && setting) p.jump = 1.02 * clamp(1 - (flight.d - t) / 0.36);
       if (r.id === 'fukunaga' && setting) p.step = Math.sin(u * PI * 4) * (1 - p.jump);
       continue;
     }
-    let xy = reading ? prep[i] : cover[i];
+    let xy = reading ? attackPrep[i] : cover[i];
     if (reading && i === 3 && r.first === 3) xy = cover[3];
-    if (reading && i === 2 && u > 0.72) xy = [2.55, -1.61];
+    if (reading && i === 2 && u > 0.72 && (!r.fromServe || r.pressure.quick)) xy = [2.55, -1.61];
     if (reading && i === 1 && u > 0.54) xy = [-1.18, -0.68];
     if (setting && i === r.passer && t < 0.28) {
       p.pose = 'set';
       p.crouch = 0.05;
       continue;
     }
-    if (setting && i === 2 && r.id !== 'lev' && t < 0.44) {
+    if (setting && i === 2 && r.id !== 'lev' && t < 0.44 && (!r.fromServe || r.pressure.quick)) {
       xy = [0.76, -1.1];
       p.pose = 'hit';
       p.swing = 0.33;
       p.jump = 0.69 * Math.sin((PI * t) / 0.44);
     }
-    if (setting && i === 1 && r.passer !== 1 && t < 0.41) {
+    if (setting && i === 1 && r.passer !== 1 && t < 0.41 && !r.pressure?.restricted) {
       p.pose = 'hit';
       p.jump = 0.49 * Math.sin((PI * t) / 0.41);
     }
     if (!reading && i === 5) xy = [r.contact[0] * 0.49, -4.66];
-    runTo(p, ...xy, i === 3 ? 6.45 : 5.4, dt);
+    runTo(p, ...xy, prepSpeed(i), dt);
   }
   // 跟传球并拢，起跳后锁定横向位置。没有参与拦网的人退到短区保护。
   const elapsed = setting ? t : reading ? 0 : (r.set || 0) + after;
@@ -3462,7 +3515,17 @@ function updateCounterPlayers(dt, u) {
   for (let i = 0; i < 3; i++) {
     const p = team[i],
       b = r.wall?.find((a) => a.i === i);
-    if (b && elapsed > b.delay) {
+    if (r.pressure?.free) {
+      runTo(p, near[i][0], 2.35, 4.5, dt);
+    } else if (
+      i === 1 &&
+      r.pressure?.pin &&
+      ((reading && u > 0.4) || (setting && b && elapsed <= b.delay))
+    ) {
+      // 在只剩单侧可攻时启动，不提前读取二传选择或扣球落点。
+      runTo(p, r.pressure.pin * 2.42, 0.43, 5.4, dt);
+      p.step = Math.sin(t * 18) * clamp(Math.abs(p.x - r.pressure.pin * 2.42));
+    } else if (b && elapsed > b.delay) {
       const age = elapsed - b.peak;
       if (age < -0.11) runTo(p, b.x, 0.37, i === 1 ? 6.3 : 5.6, dt);
       p.jump = (i === 1 ? 1 : 0.95) * clamp(1 - (age / 0.34) ** 2);
@@ -3791,6 +3854,216 @@ function drillUI() {
   );
 }
 
+// ── src/reception.js ──
+// 顺序与 opp 一致。反应时间含转身，前排只负责能退到的短球。
+// speed 米/秒，delay 秒，arm 米，control 是接球控制修正。
+const receptionSkills = [
+  { speed: 4.45, delay: 0.27, arm: 0.84, control: -0.04 }, // 山本
+  { speed: 4.05, delay: 0.3, arm: 0.88, control: -0.07 }, // 黑尾
+  { speed: 3.85, delay: 0.34, arm: 0.95, control: -0.16 }, // 列夫
+  { speed: 5.55, delay: 0.18, arm: 0.88, control: 0.01 }, // 福永
+  { speed: 4.85, delay: 0.16, arm: 0.81, control: 0.0 }, // 研磨
+  { speed: 6.0, delay: 0.15, arm: 1.0, control: 0.095 }, // 夜久
+];
+
+function readReception(end, arc, duration) {
+  const { touch, fraction } = interceptPoint(end, arc);
+  const available = duration * fraction;
+  const speed = Math.hypot(ball[0] - end[0], ball[1] - end[1]) / duration;
+  const force = clamp((speed - 14) / 8);
+  const plans = opp.map((p, i) => {
+    const skill = receptionSkills[i];
+    const dx = touch[0] - p.x,
+      dy = touch[1] - p.y;
+    const dist = Math.hypot(dx, dy);
+    const retreat = dy < -0.35;
+    const pace = (skill.speed + (prefs.ai - 1) * 0.22) * (retreat ? 0.84 : 1);
+    const turn =
+      i < 3 ? 0.065 + 0.12 * clamp(Math.abs(dx) / 1.4) : 0.05 + 0.07 * force * clamp(-dy - 0.6);
+    const reaction = skill.delay + (retreat ? turn : 0) + force * 0.043;
+    // 高速深球转身追到底线需先制动，减去这段反应时间后再判断触球。
+    const capacity = skill.arm + pace * Math.max(0, available - reaction);
+    const cost = dist / capacity;
+    // 前排优先备攻，只在身后短区补位。两人都能赶上时优先让后排主接。
+    const eligible = i >= 3 || touch[1] >= -3.5;
+    const rank = eligible ? cost + (i < 3 ? 0.12 : 0) + (cost > 1 ? 2 : 0) : Infinity;
+    return {
+      from: [p.x, p.y],
+      dist,
+      pace,
+      reaction,
+      arm: skill.arm,
+      capacity,
+      cost,
+      rank,
+      dx,
+      dy,
+      retreat,
+    };
+  });
+  const [idx, other] = [0, 1, 2, 3, 4, 5].sort((a, b) => plans[a].rank - plans[b].rank);
+  const best = plans[idx],
+    next = plans[other];
+  const seam = next.cost <= 1 && next.rank - best.rank < 0.16 && best.dx * next.dx < 0;
+  // 接缝的短暂停顿同时作用于两名接发人，追球动画也使用同一反应时间。
+  if (seam)
+    for (const i of [idx, other]) {
+      const p = plans[i];
+      p.reaction += 0.045;
+      p.capacity = p.arm + p.pace * Math.max(0, available - p.reaction);
+      p.cost = p.dist / p.capacity;
+    }
+  const lead = seam && best.cost > 1 && next.cost <= 1 ? other : idx;
+  const p = plans[lead];
+  const settle = available - p.reaction - Math.max(0, p.dist - 0.32) / p.pace;
+  const rushed = clamp((0.23 - settle) / 0.28);
+  const lateral = clamp(Math.abs(p.dx) / 2.6);
+  const body = clamp(1 - Math.abs(p.dx) / 0.55) * clamp(1 - Math.abs(p.dy) / 1.4);
+  const quality = clamp(
+    0.99 +
+      receptionSkills[lead].control -
+      0.39 * p.cost -
+      (0.1 + 0.09 * force) * rushed -
+      0.085 * lateral -
+      (p.retreat ? 0.075 : 0) -
+      (seam ? 0.09 : 0) -
+      force * (0.18 + 0.15 * body) -
+      0.065 * serve.clean,
+  );
+  const action =
+    p.cost > 0.85
+      ? '飞扑'
+      : seam
+        ? '接缝抢球'
+        : body > 0.38 && force > 0.45
+          ? '追身接球'
+          : p.retreat
+            ? '后撤接球'
+            : rushed > 0.44
+              ? '仓促接球'
+              : Math.abs(p.dx) > 1
+                ? '横移接球'
+                : '稳住一传';
+  return {
+    plans,
+    idx: lead,
+    dist: p.dist,
+    saveRadius: p.capacity,
+    touch,
+    fraction,
+    settle,
+    quality,
+    action,
+    seam,
+  };
+}
+
+// 列夫来不及跑中路快攻时，还可以留在右翼打高球。仅用于发球后的第一次组织。
+const rightHigh = {
+  id: 'rightHigh',
+  name: '列夫右翼调整攻',
+  attacker: 2,
+  lane: 2,
+  contact: [3.15, -1.09, 3.08],
+  set: 1.18,
+  arc: 0.47,
+  pace: 0.9,
+  zones: [
+    [-3.3, 6.65],
+    [0.3, 5.2],
+    [3.1, 6.2],
+  ],
+};
+const attackPrep = [
+  [-3.84, -2.91],
+  [-0.95, -1.7],
+  [2.94, -2.62],
+  [1.32, -5.44],
+  [0.18, -4.16],
+  [3.48, -5.62],
+];
+const prepSpeed = (i) => (i === 3 ? 6.45 : 5.4);
+
+// 只用接发时已经发生的移动和预计的一传飞行时间判断。未选择具体进攻路线。
+function planServeOffense(r, passTime) {
+  const { first, passer, quality: q, setter } = r;
+  const backup = passer === 1;
+  const recovery = 0.22 + clamp((0.18 - shot.settle) / 0.29) * 0.43 + (opp[first].dive || 0) * 0.28;
+  const travel = Math.hypot(opp[passer].x - setter[0], opp[passer].y - setter[1]) / 6.35;
+  const spare = passTime - travel;
+  function ready(i, margin) {
+    const p = opp[i],
+      [x, y] = attackPrep[i];
+    const recover = first === i ? recovery : 0;
+    return Math.hypot(x - p.x, y - p.y) / prepSpeed(i) + recover + margin <= passTime;
+  }
+  const emergency = q < 0.22;
+  const highOnly = q < 0.47 || (backup && q < 0.73);
+  const quick =
+    !highOnly &&
+    setter[1] > -3 &&
+    q >= (backup ? 0.78 : 0.62) &&
+    spare >= (backup ? 0.43 : 0.21) &&
+    ready(2, 0.29);
+  const options = [];
+  if (!emergency) {
+    if (ready(0, 0.12)) options.push('yamamoto');
+    if (quick) options.push('lev');
+    if (!highOnly && !backup && first !== 3 && ready(3, 0.07)) options.push('fukunaga');
+    if (!highOnly && !backup && setter[1] <= -3.15 && spare >= 0.21) options.push('kenma');
+    if (!quick && ready(2, 0.2) && (!highOnly || q >= 0.37 || !options.length))
+      options.push('rightHigh');
+  }
+  if (!options.length) options.push('free');
+  const free = options[0] === 'free';
+  const pin =
+    options.length === 1
+      ? options[0] === 'yamamoto'
+        ? -1
+        : options[0] === 'rightHigh'
+          ? 1
+          : 0
+      : 0;
+  const restricted = free || highOnly || !!pin;
+  const reason = free
+    ? '发球破攻 · 只能送机会球'
+    : pin
+      ? '发球破攻 · 月岛提前并拦'
+      : highOnly
+        ? '发球破攻 · 只剩两翼高球'
+        : backup
+          ? quick
+            ? '黑尾补传 · 仍能打快球'
+            : '黑尾补传 · 快攻受限'
+          : !quick
+            ? '列夫快攻受限'
+            : first === 3
+              ? '福永接发 · 后攻受限'
+              : '音驹仍能打快攻';
+  const hint = free
+    ? '后排准备接机会球，组织反击。'
+    : pin
+      ? '月岛向' + (pin < 0 ? '左' : '右') + '翼并拦，注意短球和打手变线。'
+      : highOnly
+        ? '盯住两翼的高球，西谷守好左侧。'
+        : '观察攻手助跑，西谷守好左半场。';
+  return {
+    options,
+    quick,
+    recovery,
+    spare,
+    backup,
+    restricted,
+    free,
+    pin,
+    reason,
+    hint,
+    action: shot.action,
+    dive: opp[first].dive,
+    lean: opp[first].lean,
+  };
+}
+
 // ── src/serve.js ──
 // 发球开局只占据这一分的第一触。球离开接发者后沿用 counterPass 和西谷防反。
 let serve = null;
@@ -3812,10 +4085,9 @@ function beginServe(retry = false) {
   opp[2].x = 2.18;
   serve = {
     target: old ? [...old.target] : [1.56, -6.35],
-    first: old?.first ?? false,
+    first: old?.first ?? true,
     power: old?.power ?? false,
     camera: old && !old.first ? 1 : 0,
-    intro: !old,
     input: null,
     release: null,
   };
@@ -3824,6 +4096,8 @@ function beginServe(retry = false) {
     opp[i].x = (i - 4) * 3.01 + (rand() - 0.5) * 0.74;
     opp[i].y = -(i === 4 ? 6.03 : 4.82) - rand() * 1.34;
     opp[i].crouch = 0.78;
+    // 后排站得越深，同侧前排越往后帮接短球。
+    opp[i - 3].y += 0.32 * (opp[i].y + (i === 4 ? 6.7 : 5.49));
   }
   Object.assign(team[4], { x: -0.65, y: 11.9 });
   Object.assign(team[5], { x: 1.7, y: 6.65 });
@@ -3839,8 +4113,8 @@ function serveUI() {
     info(
       label,
       '瞄准空当，按住左键抛球',
-      '移动鼠标或点右侧小场地。金圈亮起时松开。',
-      btn('V', serve.first ? '第一人称' : '混合镜头', '切换视角', 'training') +
+      '鼠标瞄准。金圈亮起时松开，越接近中心越准。',
+      btn('V', serve.first ? '第一人称' : '低位肩后', '切换视角', 'training') +
         btn('W', serveStyle(), '切换球速', 'training') +
         btn(' ', '按住抛球', '也可长按场内左键', 'gold single'),
     );
@@ -3898,7 +4172,6 @@ function tossServe(input) {
   if (stopped) return;
   if (phase === 'serveToss' && serve.input === 'tap') return releaseServe('tap');
   if (phase !== 'serveAim') return;
-  serve.intro = false;
   serve.mapDrag = null;
   serve.input = input;
   serve.release = null;
@@ -3933,7 +4206,11 @@ function strikeServe() {
     delta = s.release - serveBeat;
   const miss = Math.max(0, Math.abs(delta) - serveWindow());
   const precision = Math.abs(delta) / serveWindow();
-  const spread = (power ? 0.35 : 0.16) + miss * 3.9;
+  s.clean = clamp(1 - precision);
+  // 大力斜发的飞行距离更长，越靠底角，瞄准时越要给边线留余量。
+  const diagonal = (Math.abs(s.target[0]) / 4.5) ** 2 * (-s.target[1] / 9) ** 2;
+  const spread =
+    (power ? 0.4 : 0.18) * (1 - 0.48 * s.clean) + (power ? 0.37 : 0.09) * diagonal + miss * 3.9;
   const x = s.target[0] + (rand() * 2 - 1) * spread;
   const y = s.target[1] + (rand() * 2 - 1) * spread - Math.sign(delta) * miss * 10;
   const depth = Math.max(1.6, -y);
@@ -3944,7 +4221,11 @@ function strikeServe() {
   const clearance = (power ? 0.24 : 0.43) + Math.min(0, delta + serveWindow()) * 4.4;
   const arc = Math.max(0.18, (2.54 + clearance - h * (1 - u)) / (4 * u * (1 - u)));
   const netZ = h * (1 - u) + 4 * arc * u * (1 - u);
-  const duration = (power ? 0.72 : 0.92) + (depth - 6) * 0.025 + (arc - 1.2) * 0.14;
+  const duration =
+    (power ? 0.75 : 0.94) +
+    (depth - 6) * 0.025 +
+    (arc - 1.2) * 0.095 -
+    s.clean * (power ? 0.072 : 0.055);
   const netFault = netZ < 2.54;
   const out = Math.abs(x) > 4.5 || depth > 9;
   const timing =
@@ -3969,20 +4250,9 @@ function strikeServe() {
       (s.target[1] < -6 ? '深区' : '短区') +
       '。',
   });
-  backPlan = [5.5, 5.05, 6.05].map((speed, i) => ({
-    speed: speed + (prefs.ai - 1) * 0.28,
-    arm: i === 2 ? 1.01 : 0.85,
-    delay: (i === 2 ? 0.16 : 0.2) + (power ? 0.045 : 0),
-  }));
-  const read = readBackcourt(end, arc, duration);
+  const read = readReception(end, arc, duration);
   s.result = netFault ? 'net' : out ? 'out' : read.dist > read.saveRadius ? 'ace' : 'pass';
-  s.quality = clamp(
-    1.04 -
-      (0.87 * read.dist) / read.saveRadius -
-      (power ? 0.115 : 0) +
-      (read.idx === 2 ? 0.07 : 0) +
-      Math.min(0.13, miss),
-  );
+  s.quality = read.quality;
   shot = { ...read, duration, result: s.result === 'pass' ? 'save' : s.result };
   const f = netFault ? u : s.result === 'pass' ? read.fraction : 1;
   const dest = [lerp(ball[0], x, f), lerp(ball[1], end[1], f), h * (1 - f) + 4 * arc * f * (1 - f)];
@@ -3996,10 +4266,11 @@ function strikeServe() {
 function tickServe(dt) {
   const s = serve;
   focusLevel = phase === 'serveFlight' ? 0 : 0.78;
-  if (s.intro && t > 0.78) s.intro = false;
-  s.camera = clamp(s.camera + (s.intro || s.first ? -1 : 1) * dt * 2.55);
+  s.camera = clamp(s.camera + (s.first ? -1 : 1) * dt * 2.55);
   if (phase === 'serveAim') return;
   if (phase === 'serveToss') {
+    if ((t >= 0.26 && t - dt < 0.26) || (t >= 0.56 && t - dt < 0.56))
+      sound(110, 0.09, 'triangle', 53, 0.1);
     if (t >= serveBeat + 0.46 && s.release === null) releaseServe(s.input);
     if (s.release !== null && t >= s.contact) strikeServe();
     return;
@@ -4011,7 +4282,7 @@ function tickServe(dt) {
   s.history.push([...ball]);
   if (s.history.length > 7) s.history.shift();
   for (let i = 0; i < 3; i++) {
-    runTo(opp[i], far[i][0], far[i][1], 1.85, dt);
+    if (s.result !== 'pass' && s.result !== 'ace') runTo(opp[i], far[i][0], far[i][1], 1.85, dt);
     runTo(team[i], near[i][0], 1.5, 2.3, dt);
   }
   const p = team[4];
@@ -4025,7 +4296,7 @@ function tickServe(dt) {
     p.step = Math.sin(age * 21);
   }
   if (s.result === 'pass' || s.result === 'ace')
-    for (let i = 0; i < 3; i++) moveDefender(opp[i + 3], i, age);
+    for (let i = 0; i < 6; i++) moveDefender(opp[i], i, age);
   if (age < flight.d) return;
   trail = [];
   focusLevel = 0;
@@ -4059,19 +4330,27 @@ function serveReturn() {
 function serveProjection() {
   const side = smoothServe(serve.camera),
     wide = serveReturn();
-  const lift =
-    phase === 'serveToss' ? smoothServe((t - 0.53) / 0.36) : phase === 'serveFlight' ? 1 : 0;
+  // 头部沿助跑方向前移，蹬地前先屈膝。抬眼追球在起跳时逐渐回正。
+  const flying = phase === 'serveFlight';
+  const age = flying ? serve.contact : phase === 'serveToss' ? t : 0;
+  const run = smoothServe((age - 0.12) / 0.78);
+  const dip = smoothServe((age - 0.39) / 0.22) * (1 - smoothServe((age - 0.61) / 0.16));
+  const rise = smoothServe((age - 0.62) / 0.43);
+  const land = flying ? smoothServe((t - 0.055) / 0.31) : 0;
+  const height = 0.79 * rise * (1 - land) - 0.23 * dip - 0.09 * Math.sin(PI * land);
+  const track = 48 * smoothServe(age / 0.48) * (1 - rise) - 20 * rise;
+  const stride = 5 * Math.sin(age * 22) * Math.sin(run * PI);
   return (x, y, z = 0) => {
-    const low = 1290 / (12.5 - y),
-      high = 1480 / (15.5 - y);
+    const low = 1290 / (12.5 - run * 1.75 - y),
+      high = 1390 / (14.6 - run * 1.2 - y);
     const k = lerp(low, high, side);
-    const v = lerp(251 + (1.68 - z) * low, 28 + (4.85 - z) * high, side);
+    const v = lerp(
+      251 + track + (1.68 + height - z) * low,
+      189 + track * 0.35 + (2.56 + height * 0.48 - z) * high,
+      side,
+    );
     const [a, b, scale] = proj(x, y, z);
-    return [
-      lerp(720 + k * x, a, wide),
-      lerp(v + lift * (1 - side) * 56, b, wide),
-      lerp(k * 0.93, scale, wide),
-    ];
+    return [lerp(720 + k * x, a, wide), lerp(v + stride, b, wide), lerp(k * 0.93, scale, wide)];
   };
 }
 
@@ -4236,7 +4515,7 @@ function serveCloseup(project, wide) {
   const follow = flying ? smoothServe((t - 0.055) / 0.23) : 0;
   const rise = smoothServe(age / 0.35);
   const wind = smoothServe(age / 0.87);
-  const x = 173 + jump * 74,
+  const x = 196 + jump * 123,
     y = 872 - jump * 102 + 14 * Math.sin(age * 17) * load * (1 - jump);
   const f = 3.66 - wind * 0.43;
   const entry = project(team[4].x, team[4].y, team[4].jump);
@@ -4261,8 +4540,8 @@ function serveCloseup(project, wide) {
     ]);
     c.restore();
   }
-  const highX = lerp(69, x + 11 * f, wind),
-    highY = lerp(477, y - 190 * f, wind) - 124 * Math.sin(wind * PI);
+  const highX = lerp(91, x + 11 * f, wind),
+    highY = lerp(482, y - 190 * f, wind) - 124 * Math.sin(wind * PI);
   const lowX = lerp(490, 845, wind),
     lowY = lerp(490, 151, wind) - 124 * Math.sin(PI * wind);
   const bx = lerp(lowX, highX, side),
@@ -4293,7 +4572,7 @@ function serveCloseup(project, wide) {
     c.restore();
   }
   if (flying) {
-    const k = smoothServe((t - 0.055) / 0.29);
+    const k = smoothServe((t - 0.055) / Math.min(0.23, flight.d * 0.73));
     const [a, b, scale] = project(...ball);
     const u = lerp(bx, a, k),
       v = lerp(by, b, k);
@@ -4362,6 +4641,7 @@ function serveMeter() {
   const scale = 390 / (serveBeat + 0.46);
   box(525, 607, 390, 10, '#3b536c', 5);
   box(525 + (serveBeat - half) * scale, 607, 2 * half * scale, 10, yellow, 4);
+  box(525 + (serveBeat - half * 0.46) * scale, 604, half * 0.92 * scale, 16, '#fff5b8', 4);
   oval(525 + now * scale, 612, 9, 10, '#fff', ink, 3);
 }
 
@@ -4391,16 +4671,12 @@ function drawServe() {
     serveRadar();
     box(28, 24, 270, 87, '#081931ef', 14);
     txt('09    /    影山飞雄', 48, 50, 18, mint, 'left');
-    txt(
-      serve.intro || serve.first ? '第一人称   ·   持球' : '肩后视角   ·   瞄准',
-      48,
-      82,
-      21,
-      'white',
-      'left',
-    );
+    txt(serve.first ? '第一人称   ·   持球' : '低位肩后   ·   瞄准', 48, 82, 21, 'white', 'left');
+    const edge = Math.min(4.5 - Math.abs(serve.target[0]), 9 + serve.target[1]);
     const msg = serve.power
-      ? '强力跳发   /   球速快，落点偏差大'
+      ? edge < 0.5
+        ? '强力跳发   /   压线有出界风险'
+        : '强力跳发   /   球速快，落点偏差大'
       : '控制跳发   /   落点稳，留意接缝';
     const cx = lerp(830, 720, smoothServe(serve.camera));
     box(cx - 199, 584, 398, 56, '#07182de9', 12);
@@ -4591,7 +4867,7 @@ function ui() {
                 ? '跑到位后松手，差两个身位可按空格飞扑。'
                 : homeShort[r.owner] + '在跟球，守好左侧空当。'
               : reading
-                ? '前排自动拦网。守住左半场，留意网前。'
+                ? r.fromServe ? r.pressure.hint : '前排自动拦网。守住左半场，留意网前。'
                 : '注意攻手挥臂，提前调整站位。',
       );
       break;
@@ -4673,7 +4949,7 @@ function recap() {
     ? '<p>末次反击　<strong>' +
       counter.name +
       '</strong>　' +
-      (counter.defense?.text || '研磨完成组织') +
+      (counter.defense?.text || (counter.passer === 1 ? '黑尾完成补传' : '研磨完成组织')) +
       '</p>'
     : '';
   panel(
@@ -4758,7 +5034,7 @@ function pause() {
 function help() {
   panel(
     '打好这一分',
-    '<p><strong>R　影山发球</strong>　移动鼠标瞄准或点击右侧小场地。V 换视角，W 换球速。按住左键或空格抛球，金圈亮起松开。也可以轻点两次。对方接起后继续控制西谷。</p>' +
+    '<p><strong>R　影山发球</strong>　移动鼠标瞄准或点击右侧小场地。默认第一人称，V 换低位肩后，W 换球速。按住左键或空格抛球，金圈亮起松开。也可以轻点两次。对方接起后继续控制西谷。</p>' +
     '<p><strong>01　西谷接球　WASD</strong>　W 向网前，S 后退，A / D 横移。也可点击或按住拖动我方场地。到位后松手，自动垫球。站稳更容易接到位。</p><p><strong>02　鱼跃　空格</strong>　差两个身位时沿移动方向扑出。松开方向再扑会朝来球伸手。滑地、起身时不能连续扑救。</p><p><strong>03　传球　A / S / D / F</strong>　东峰高球、月岛快攻、田中背传、日向后排负节奏。Q 让月岛佯攻。影山接球后，月岛补传两翼。</p><p><strong>04　进攻　鼠标 / W</strong>　点击落点或按 A / S / D 打左、中、右深区。W 切换轻吊。超时托球过网，设置可选不限时。第一次被拦回时按空格保护。</p><p><strong>05　防反　继续控制西谷</strong>　前排自动拦网。你守左侧深区和网前，影山、日向补中右。淡色区域是预判，虚线圈在过网后变实线。白色虚线是手臂可及范围。紫色菱形指示目标，橙色勉强、绿色可接、金色对勾表示已到位，蓝色由队友主防。拦网触手后跟着新圈，可跑过边线和底线。</p>',
     [
       ['resume', '回到球场'],
@@ -4812,10 +5088,7 @@ function act(k) {
     if (k === ' ') tossServe('keyboard');
     else if (phase === 'serveAim' && (k === 'V' || k === 'W')) {
       if (k === 'W') serve.power = !serve.power;
-      if (k === 'V') {
-        serve.first = !serve.first;
-        serve.intro = false;
-      }
+      if (k === 'V') serve.first = !serve.first;
       ui();
     }
     return;
@@ -5582,6 +5855,12 @@ function guardHud() {
         : phase === 'counterSet' && prefs.hints === 2
           ? rivalsShort[r.attacker] + '准备进攻'
           : r.name;
+  if (r?.fromServe && (read || phase === 'counterSet') && !start) {
+    const note = r.pressure;
+    box(27, 360, 266, 91, '#08172ef0', 13);
+    txt(rivalsShort[r.first] + ' · ' + note.action, 45, 386, 17, '#dae7ff', 'left');
+    txt(note.reason, 45, 420, Math.min(19,226/note.reason.length), note.restricted?mint:yellow, 'left');
+  }
   const state =
     guard.dive || guard.queued
       ? diveState()

@@ -5,19 +5,27 @@ function serveReturn() {
 function serveProjection() {
   const side = smoothServe(serve.camera),
     wide = serveReturn();
-  const lift =
-    phase === 'serveToss' ? smoothServe((t - 0.53) / 0.36) : phase === 'serveFlight' ? 1 : 0;
+  // 头部沿助跑方向前移，蹬地前先屈膝。抬眼追球在起跳时逐渐回正。
+  const flying = phase === 'serveFlight';
+  const age = flying ? serve.contact : phase === 'serveToss' ? t : 0;
+  const run = smoothServe((age - 0.12) / 0.78);
+  const dip = smoothServe((age - 0.39) / 0.22) * (1 - smoothServe((age - 0.61) / 0.16));
+  const rise = smoothServe((age - 0.62) / 0.43);
+  const land = flying ? smoothServe((t - 0.055) / 0.31) : 0;
+  const height = 0.79 * rise * (1 - land) - 0.23 * dip - 0.09 * Math.sin(PI * land);
+  const track = 48 * smoothServe(age / 0.48) * (1 - rise) - 20 * rise;
+  const stride = 5 * Math.sin(age * 22) * Math.sin(run * PI);
   return (x, y, z = 0) => {
-    const low = 1290 / (12.5 - y),
-      high = 1480 / (15.5 - y);
+    const low = 1290 / (12.5 - run * 1.75 - y),
+      high = 1390 / (14.6 - run * 1.2 - y);
     const k = lerp(low, high, side);
-    const v = lerp(251 + (1.68 - z) * low, 28 + (4.85 - z) * high, side);
+    const v = lerp(
+      251 + track + (1.68 + height - z) * low,
+      189 + track * 0.35 + (2.56 + height * 0.48 - z) * high,
+      side,
+    );
     const [a, b, scale] = proj(x, y, z);
-    return [
-      lerp(720 + k * x, a, wide),
-      lerp(v + lift * (1 - side) * 56, b, wide),
-      lerp(k * 0.93, scale, wide),
-    ];
+    return [lerp(720 + k * x, a, wide), lerp(v + stride, b, wide), lerp(k * 0.93, scale, wide)];
   };
 }
 
@@ -182,7 +190,7 @@ function serveCloseup(project, wide) {
   const follow = flying ? smoothServe((t - 0.055) / 0.23) : 0;
   const rise = smoothServe(age / 0.35);
   const wind = smoothServe(age / 0.87);
-  const x = 173 + jump * 74,
+  const x = 196 + jump * 123,
     y = 872 - jump * 102 + 14 * Math.sin(age * 17) * load * (1 - jump);
   const f = 3.66 - wind * 0.43;
   const entry = project(team[4].x, team[4].y, team[4].jump);
@@ -207,8 +215,8 @@ function serveCloseup(project, wide) {
     ]);
     c.restore();
   }
-  const highX = lerp(69, x + 11 * f, wind),
-    highY = lerp(477, y - 190 * f, wind) - 124 * Math.sin(wind * PI);
+  const highX = lerp(91, x + 11 * f, wind),
+    highY = lerp(482, y - 190 * f, wind) - 124 * Math.sin(wind * PI);
   const lowX = lerp(490, 845, wind),
     lowY = lerp(490, 151, wind) - 124 * Math.sin(PI * wind);
   const bx = lerp(lowX, highX, side),
@@ -239,7 +247,7 @@ function serveCloseup(project, wide) {
     c.restore();
   }
   if (flying) {
-    const k = smoothServe((t - 0.055) / 0.29);
+    const k = smoothServe((t - 0.055) / Math.min(0.23, flight.d * 0.73));
     const [a, b, scale] = project(...ball);
     const u = lerp(bx, a, k),
       v = lerp(by, b, k);
@@ -308,6 +316,7 @@ function serveMeter() {
   const scale = 390 / (serveBeat + 0.46);
   box(525, 607, 390, 10, '#3b536c', 5);
   box(525 + (serveBeat - half) * scale, 607, 2 * half * scale, 10, yellow, 4);
+  box(525 + (serveBeat - half * 0.46) * scale, 604, half * 0.92 * scale, 16, '#fff5b8', 4);
   oval(525 + now * scale, 612, 9, 10, '#fff', ink, 3);
 }
 
@@ -337,16 +346,12 @@ function drawServe() {
     serveRadar();
     box(28, 24, 270, 87, '#081931ef', 14);
     txt('09    /    影山飞雄', 48, 50, 18, mint, 'left');
-    txt(
-      serve.intro || serve.first ? '第一人称   ·   持球' : '肩后视角   ·   瞄准',
-      48,
-      82,
-      21,
-      'white',
-      'left',
-    );
+    txt(serve.first ? '第一人称   ·   持球' : '低位肩后   ·   瞄准', 48, 82, 21, 'white', 'left');
+    const edge = Math.min(4.5 - Math.abs(serve.target[0]), 9 + serve.target[1]);
     const msg = serve.power
-      ? '强力跳发   /   球速快，落点偏差大'
+      ? edge < 0.5
+        ? '强力跳发   /   压线有出界风险'
+        : '强力跳发   /   球速快，落点偏差大'
       : '控制跳发   /   落点稳，留意接缝';
     const cx = lerp(830, 720, smoothServe(serve.camera));
     box(cx - 199, 584, 398, 56, '#07182de9', 12);

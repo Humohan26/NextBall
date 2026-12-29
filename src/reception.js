@@ -1,0 +1,208 @@
+// 顺序与 opp 一致。反应时间含转身，前排只负责能退到的短球。
+// speed 米/秒，delay 秒，arm 米，control 是接球控制修正。
+const receptionSkills = [
+  { speed: 4.45, delay: 0.27, arm: 0.84, control: -0.04 }, // 山本
+  { speed: 4.05, delay: 0.3, arm: 0.88, control: -0.07 }, // 黑尾
+  { speed: 3.85, delay: 0.34, arm: 0.95, control: -0.16 }, // 列夫
+  { speed: 5.55, delay: 0.18, arm: 0.88, control: 0.01 }, // 福永
+  { speed: 4.85, delay: 0.16, arm: 0.81, control: 0.0 }, // 研磨
+  { speed: 6.0, delay: 0.15, arm: 1.0, control: 0.095 }, // 夜久
+];
+
+function readReception(end, arc, duration) {
+  const { touch, fraction } = interceptPoint(end, arc);
+  const available = duration * fraction;
+  const speed = Math.hypot(ball[0] - end[0], ball[1] - end[1]) / duration;
+  const force = clamp((speed - 14) / 8);
+  const plans = opp.map((p, i) => {
+    const skill = receptionSkills[i];
+    const dx = touch[0] - p.x,
+      dy = touch[1] - p.y;
+    const dist = Math.hypot(dx, dy);
+    const retreat = dy < -0.35;
+    const pace = (skill.speed + (prefs.ai - 1) * 0.22) * (retreat ? 0.84 : 1);
+    const turn =
+      i < 3 ? 0.065 + 0.12 * clamp(Math.abs(dx) / 1.4) : 0.05 + 0.07 * force * clamp(-dy - 0.6);
+    const reaction = skill.delay + (retreat ? turn : 0) + force * 0.043;
+    // 高速深球转身追到底线需先制动，减去这段反应时间后再判断触球。
+    const capacity = skill.arm + pace * Math.max(0, available - reaction);
+    const cost = dist / capacity;
+    // 前排优先备攻，只在身后短区补位。两人都能赶上时优先让后排主接。
+    const eligible = i >= 3 || touch[1] >= -3.5;
+    const rank = eligible ? cost + (i < 3 ? 0.12 : 0) + (cost > 1 ? 2 : 0) : Infinity;
+    return {
+      from: [p.x, p.y],
+      dist,
+      pace,
+      reaction,
+      arm: skill.arm,
+      capacity,
+      cost,
+      rank,
+      dx,
+      dy,
+      retreat,
+    };
+  });
+  const [idx, other] = [0, 1, 2, 3, 4, 5].sort((a, b) => plans[a].rank - plans[b].rank);
+  const best = plans[idx],
+    next = plans[other];
+  const seam = next.cost <= 1 && next.rank - best.rank < 0.16 && best.dx * next.dx < 0;
+  // 接缝的短暂停顿同时作用于两名接发人，追球动画也使用同一反应时间。
+  if (seam)
+    for (const i of [idx, other]) {
+      const p = plans[i];
+      p.reaction += 0.045;
+      p.capacity = p.arm + p.pace * Math.max(0, available - p.reaction);
+      p.cost = p.dist / p.capacity;
+    }
+  const lead = seam && best.cost > 1 && next.cost <= 1 ? other : idx;
+  const p = plans[lead];
+  const settle = available - p.reaction - Math.max(0, p.dist - 0.32) / p.pace;
+  const rushed = clamp((0.23 - settle) / 0.28);
+  const lateral = clamp(Math.abs(p.dx) / 2.6);
+  const body = clamp(1 - Math.abs(p.dx) / 0.55) * clamp(1 - Math.abs(p.dy) / 1.4);
+  const quality = clamp(
+    0.99 +
+      receptionSkills[lead].control -
+      0.39 * p.cost -
+      (0.1 + 0.09 * force) * rushed -
+      0.085 * lateral -
+      (p.retreat ? 0.075 : 0) -
+      (seam ? 0.09 : 0) -
+      force * (0.18 + 0.15 * body) -
+      0.065 * serve.clean,
+  );
+  const action =
+    p.cost > 0.85
+      ? '飞扑'
+      : seam
+        ? '接缝抢球'
+        : body > 0.38 && force > 0.45
+          ? '追身接球'
+          : p.retreat
+            ? '后撤接球'
+            : rushed > 0.44
+              ? '仓促接球'
+              : Math.abs(p.dx) > 1
+                ? '横移接球'
+                : '稳住一传';
+  return {
+    plans,
+    idx: lead,
+    dist: p.dist,
+    saveRadius: p.capacity,
+    touch,
+    fraction,
+    settle,
+    quality,
+    action,
+    seam,
+  };
+}
+
+// 列夫来不及跑中路快攻时，还可以留在右翼打高球。仅用于发球后的第一次组织。
+const rightHigh = {
+  id: 'rightHigh',
+  name: '列夫右翼调整攻',
+  attacker: 2,
+  lane: 2,
+  contact: [3.15, -1.09, 3.08],
+  set: 1.18,
+  arc: 0.47,
+  pace: 0.9,
+  zones: [
+    [-3.3, 6.65],
+    [0.3, 5.2],
+    [3.1, 6.2],
+  ],
+};
+const attackPrep = [
+  [-3.84, -2.91],
+  [-0.95, -1.7],
+  [2.94, -2.62],
+  [1.32, -5.44],
+  [0.18, -4.16],
+  [3.48, -5.62],
+];
+const prepSpeed = (i) => (i === 3 ? 6.45 : 5.4);
+
+// 只用接发时已经发生的移动和预计的一传飞行时间判断。未选择具体进攻路线。
+function planServeOffense(r, passTime) {
+  const { first, passer, quality: q, setter } = r;
+  const backup = passer === 1;
+  const recovery = 0.22 + clamp((0.18 - shot.settle) / 0.29) * 0.43 + (opp[first].dive || 0) * 0.28;
+  const travel = Math.hypot(opp[passer].x - setter[0], opp[passer].y - setter[1]) / 6.35;
+  const spare = passTime - travel;
+  function ready(i, margin) {
+    const p = opp[i],
+      [x, y] = attackPrep[i];
+    const recover = first === i ? recovery : 0;
+    return Math.hypot(x - p.x, y - p.y) / prepSpeed(i) + recover + margin <= passTime;
+  }
+  const emergency = q < 0.22;
+  const highOnly = q < 0.47 || (backup && q < 0.73);
+  const quick =
+    !highOnly &&
+    setter[1] > -3 &&
+    q >= (backup ? 0.78 : 0.62) &&
+    spare >= (backup ? 0.43 : 0.21) &&
+    ready(2, 0.29);
+  const options = [];
+  if (!emergency) {
+    if (ready(0, 0.12)) options.push('yamamoto');
+    if (quick) options.push('lev');
+    if (!highOnly && !backup && first !== 3 && ready(3, 0.07)) options.push('fukunaga');
+    if (!highOnly && !backup && setter[1] <= -3.15 && spare >= 0.21) options.push('kenma');
+    if (!quick && ready(2, 0.2) && (!highOnly || q >= 0.37 || !options.length))
+      options.push('rightHigh');
+  }
+  if (!options.length) options.push('free');
+  const free = options[0] === 'free';
+  const pin =
+    options.length === 1
+      ? options[0] === 'yamamoto'
+        ? -1
+        : options[0] === 'rightHigh'
+          ? 1
+          : 0
+      : 0;
+  const restricted = free || highOnly || !!pin;
+  const reason = free
+    ? '发球破攻 · 只能送机会球'
+    : pin
+      ? '发球破攻 · 月岛提前并拦'
+      : highOnly
+        ? '发球破攻 · 只剩两翼高球'
+        : backup
+          ? quick
+            ? '黑尾补传 · 仍能打快球'
+            : '黑尾补传 · 快攻受限'
+          : !quick
+            ? '列夫快攻受限'
+            : first === 3
+              ? '福永接发 · 后攻受限'
+              : '音驹仍能打快攻';
+  const hint = free
+    ? '后排准备接机会球，组织反击。'
+    : pin
+      ? '月岛向' + (pin < 0 ? '左' : '右') + '翼并拦，注意短球和打手变线。'
+      : highOnly
+        ? '盯住两翼的高球，西谷守好左侧。'
+        : '观察攻手助跑，西谷守好左半场。';
+  return {
+    options,
+    quick,
+    recovery,
+    spare,
+    backup,
+    restricted,
+    free,
+    pin,
+    reason,
+    hint,
+    action: shot.action,
+    dive: opp[first].dive,
+    lean: opp[first].lean,
+  };
+}

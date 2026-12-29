@@ -18,10 +18,9 @@ function beginServe(retry = false) {
   opp[2].x = 2.18;
   serve = {
     target: old ? [...old.target] : [1.56, -6.35],
-    first: old?.first ?? false,
+    first: old?.first ?? true,
     power: old?.power ?? false,
     camera: old && !old.first ? 1 : 0,
-    intro: !old,
     input: null,
     release: null,
   };
@@ -30,6 +29,8 @@ function beginServe(retry = false) {
     opp[i].x = (i - 4) * 3.01 + (rand() - 0.5) * 0.74;
     opp[i].y = -(i === 4 ? 6.03 : 4.82) - rand() * 1.34;
     opp[i].crouch = 0.78;
+    // 后排站得越深，同侧前排越往后帮接短球。
+    opp[i - 3].y += 0.32 * (opp[i].y + (i === 4 ? 6.7 : 5.49));
   }
   Object.assign(team[4], { x: -0.65, y: 11.9 });
   Object.assign(team[5], { x: 1.7, y: 6.65 });
@@ -45,8 +46,8 @@ function serveUI() {
     info(
       label,
       '瞄准空当，按住左键抛球',
-      '移动鼠标或点右侧小场地。金圈亮起时松开。',
-      btn('V', serve.first ? '第一人称' : '混合镜头', '切换视角', 'training') +
+      '鼠标瞄准。金圈亮起时松开，越接近中心越准。',
+      btn('V', serve.first ? '第一人称' : '低位肩后', '切换视角', 'training') +
         btn('W', serveStyle(), '切换球速', 'training') +
         btn(' ', '按住抛球', '也可长按场内左键', 'gold single'),
     );
@@ -104,7 +105,6 @@ function tossServe(input) {
   if (stopped) return;
   if (phase === 'serveToss' && serve.input === 'tap') return releaseServe('tap');
   if (phase !== 'serveAim') return;
-  serve.intro = false;
   serve.mapDrag = null;
   serve.input = input;
   serve.release = null;
@@ -139,7 +139,11 @@ function strikeServe() {
     delta = s.release - serveBeat;
   const miss = Math.max(0, Math.abs(delta) - serveWindow());
   const precision = Math.abs(delta) / serveWindow();
-  const spread = (power ? 0.35 : 0.16) + miss * 3.9;
+  s.clean = clamp(1 - precision);
+  // 大力斜发的飞行距离更长，越靠底角，瞄准时越要给边线留余量。
+  const diagonal = (Math.abs(s.target[0]) / 4.5) ** 2 * (-s.target[1] / 9) ** 2;
+  const spread =
+    (power ? 0.4 : 0.18) * (1 - 0.48 * s.clean) + (power ? 0.37 : 0.09) * diagonal + miss * 3.9;
   const x = s.target[0] + (rand() * 2 - 1) * spread;
   const y = s.target[1] + (rand() * 2 - 1) * spread - Math.sign(delta) * miss * 10;
   const depth = Math.max(1.6, -y);
@@ -150,7 +154,11 @@ function strikeServe() {
   const clearance = (power ? 0.24 : 0.43) + Math.min(0, delta + serveWindow()) * 4.4;
   const arc = Math.max(0.18, (2.54 + clearance - h * (1 - u)) / (4 * u * (1 - u)));
   const netZ = h * (1 - u) + 4 * arc * u * (1 - u);
-  const duration = (power ? 0.72 : 0.92) + (depth - 6) * 0.025 + (arc - 1.2) * 0.14;
+  const duration =
+    (power ? 0.75 : 0.94) +
+    (depth - 6) * 0.025 +
+    (arc - 1.2) * 0.095 -
+    s.clean * (power ? 0.072 : 0.055);
   const netFault = netZ < 2.54;
   const out = Math.abs(x) > 4.5 || depth > 9;
   const timing =
@@ -175,20 +183,9 @@ function strikeServe() {
       (s.target[1] < -6 ? '深区' : '短区') +
       '。',
   });
-  backPlan = [5.5, 5.05, 6.05].map((speed, i) => ({
-    speed: speed + (prefs.ai - 1) * 0.28,
-    arm: i === 2 ? 1.01 : 0.85,
-    delay: (i === 2 ? 0.16 : 0.2) + (power ? 0.045 : 0),
-  }));
-  const read = readBackcourt(end, arc, duration);
+  const read = readReception(end, arc, duration);
   s.result = netFault ? 'net' : out ? 'out' : read.dist > read.saveRadius ? 'ace' : 'pass';
-  s.quality = clamp(
-    1.04 -
-      (0.87 * read.dist) / read.saveRadius -
-      (power ? 0.115 : 0) +
-      (read.idx === 2 ? 0.07 : 0) +
-      Math.min(0.13, miss),
-  );
+  s.quality = read.quality;
   shot = { ...read, duration, result: s.result === 'pass' ? 'save' : s.result };
   const f = netFault ? u : s.result === 'pass' ? read.fraction : 1;
   const dest = [lerp(ball[0], x, f), lerp(ball[1], end[1], f), h * (1 - f) + 4 * arc * f * (1 - f)];
@@ -202,10 +199,11 @@ function strikeServe() {
 function tickServe(dt) {
   const s = serve;
   focusLevel = phase === 'serveFlight' ? 0 : 0.78;
-  if (s.intro && t > 0.78) s.intro = false;
-  s.camera = clamp(s.camera + (s.intro || s.first ? -1 : 1) * dt * 2.55);
+  s.camera = clamp(s.camera + (s.first ? -1 : 1) * dt * 2.55);
   if (phase === 'serveAim') return;
   if (phase === 'serveToss') {
+    if ((t >= 0.26 && t - dt < 0.26) || (t >= 0.56 && t - dt < 0.56))
+      sound(110, 0.09, 'triangle', 53, 0.1);
     if (t >= serveBeat + 0.46 && s.release === null) releaseServe(s.input);
     if (s.release !== null && t >= s.contact) strikeServe();
     return;
@@ -217,7 +215,7 @@ function tickServe(dt) {
   s.history.push([...ball]);
   if (s.history.length > 7) s.history.shift();
   for (let i = 0; i < 3; i++) {
-    runTo(opp[i], far[i][0], far[i][1], 1.85, dt);
+    if (s.result !== 'pass' && s.result !== 'ace') runTo(opp[i], far[i][0], far[i][1], 1.85, dt);
     runTo(team[i], near[i][0], 1.5, 2.3, dt);
   }
   const p = team[4];
@@ -231,7 +229,7 @@ function tickServe(dt) {
     p.step = Math.sin(age * 21);
   }
   if (s.result === 'pass' || s.result === 'ace')
-    for (let i = 0; i < 3; i++) moveDefender(opp[i + 3], i, age);
+    for (let i = 0; i < 6; i++) moveDefender(opp[i], i, age);
   if (age < flight.d) return;
   trail = [];
   focusLevel = 0;

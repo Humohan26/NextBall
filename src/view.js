@@ -358,6 +358,12 @@ function guardHud() {
         : phase === 'counterSet' && prefs.hints === 2
           ? rivalsShort[r.attacker] + '准备进攻'
           : r.name;
+  if (r?.fromServe && (read || phase === 'counterSet') && !start) {
+    const note = r.pressure;
+    box(27, 360, 266, 91, '#08172ef0', 13);
+    txt(rivalsShort[r.first] + ' · ' + note.action, 45, 386, 17, '#dae7ff', 'left');
+    txt(note.reason, 45, 420, Math.min(19,226/note.reason.length), note.restricted?mint:yellow, 'left');
+  }
   const state =
     guard.dive || guard.queued
       ? diveState()
