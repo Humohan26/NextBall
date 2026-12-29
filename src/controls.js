@@ -1,0 +1,488 @@
+function btn(key, label, sub = '', cls = '', disabled = false) {
+  return (
+    '<button data-key="' +
+    key +
+    '" class="' +
+    cls +
+    '" ' +
+    (disabled ? 'disabled' : '') +
+    '><kbd>' +
+    (key === ' ' ? '空格' : key) +
+    '</kbd><span>' +
+    label +
+    (sub ? '<small>' + sub + '</small>' : '') +
+    '</span></button>'
+  );
+}
+function info(en, title, hint, html) {
+  $('step').textContent = en;
+  $('title').textContent = title;
+  $('hint').textContent = hint;
+  $('actions').innerHTML = html;
+}
+function setButtons() {
+  const labels = [
+    pass === 1 ? '东峰 · 调整攻' : '东峰 · 高球',
+    '月岛 · 快攻',
+    '田中 · 背传',
+    '日向 · 负节奏',
+  ];
+  return (
+    keys
+      .map((k, i) => {
+        const disabled = !availableAttack(i);
+        if (attackerSlot(i) === setterSlot) labels[i] = homeShort[setterSlot] + ' · 补传中';
+        else if (i === 2 && (setterSlot !== 4 || pass === 1)) labels[i] = '田中 · 调整攻';
+        const cls = i === 1 && decoy ? 'lit' : '';
+        return btn(
+          k,
+          ['四号位', '三号位', '二号位', '后排'][i],
+          labels[i],
+          cls + ' attack-key',
+          disabled,
+        );
+      })
+      .join('') + btn('Q', '月岛佯攻', '', 'extra', !canFake() || decoy)
+  );
+}
+function guardUI(title, hint) {
+  const walk =
+    '<div class="walk"><span class="pad">' +
+    ['W', 'A', 'S', 'D']
+      .map((k) => '<kbd id="key' + k + '" class="' + (held.has(k) ? 'down' : '') + '">' + k + '</kbd>')
+      .join('') +
+    '</span><span>移动西谷<small>也可点击或拖动我方场地</small></span></div>';
+  info(
+    'DEFENSE   /   04  西谷夕',
+    title,
+    hint,
+    walk +
+      btn(
+        ' ',
+        diveState(),
+        guard.queued ? '准备起扑' : guard.dive ? '落地后自动起身' : '配合 WASD 控制方向',
+        'gold single',
+        !!(guard.dive || guard.queued),
+      ),
+  );
+}
+function ui() {
+  const cp = chapters[ch];
+  switch (phase) {
+    case 'drillDone':
+    case 'drillBreak':
+      drillUI();
+      break;
+    case 'ready':
+      info(
+        'CHAPTER  01   /   乌野高中 × 音驹高中',
+        cp.name,
+        '先按住 W 向前跑，到落点松手。西谷会自动垫球。',
+        btn('T', '防守专项', '6 组 · 每组 10 球', 'training') +
+          btn(' ', '进入这一分  ›', '', 'gold single'),
+      );
+      break;
+    case 'read':
+    case 'dig':
+      guardUI('向网前移动，接起第一球', 'W 向前，S 后退。追紫色菱形，见金色对勾松手。');
+      break;
+    case 'receive':
+      info(
+        coverHit ? 'CONTINUE   /   西谷保护成功' : 'TRANSITION   /   由守转攻',
+        homeShort[receiveSlot] + '救起 · ' + relay.label,
+        coverHit
+          ? '黑尾记住了上一拍，试试换线。'
+          : relay.stretch
+            ? '球偏出二传区，' + homeShort[setterSlot] + '正在追第二球。'
+            : relay.backup
+              ? '影山接了第一球，准备两翼进攻。'
+              : pass === 1
+                ? '一传离网，准备两翼调整攻。'
+                : '观察网对面 1 号黑尾的第一步。',
+        '',
+      );
+      break;
+    case 'set':
+      info(
+        '02   /   SET    ·    ' +
+          (setterSlot === 1 ? '11 号 月岛萤' : setterSlot === 5 ? '10 号 日向翔阳' : '9 号 影山飞雄'),
+        setterSlot !== 4
+          ? homeShort[setterSlot] + '补传，选一侧拉开'
+          : decoy
+            ? '月岛已经起跳，选一侧拉开'
+            : '读黑尾的脚，选择传球点',
+        setterSlot !== 4
+          ? homeShort[receiveSlot] + '接了第一球，东峰和田中准备起跳。'
+          : coverHit && lastDefense
+            ? lastDefense + '。'
+            : decoy
+              ? fooled()
+                ? '黑尾跟跳了，观察两边的单人拦网。'
+                : '连续佯攻被识破，换到弱侧。'
+              : pass === 1
+                ? '一传离网，只能给两翼调整球。'
+                : canFake()
+                  ? '按 Q 让月岛空跑，牵制黑尾。'
+                  : '半到位球，快攻可用，负节奏暂不可用。',
+        setButtons(),
+      );
+      break;
+    case 'toss':
+      info('FLIGHT   /   传球', '传向' + routes[chosen], '找网口的缝隙和后排的空当。', '');
+      break;
+    case 'aim':
+      info(
+        '03   /   ATTACK    ·    ' +
+          ['3 号 东峰旭', '11 号 月岛萤', '5 号 田中龙之介', '10 号 日向翔阳'][chosen],
+        tip
+          ? '轻吊 · 看' + defenderAt(shotInfo(aim).idx).name + '的前压'
+          : chosen === 3
+            ? '负节奏 · 点击音驹半场落球'
+            : '强扣 · 点击音驹半场落球',
+        previewAttack()
+          ? tip
+            ? '黄圈是音驹正在收缩的防区。深处空当需要提前落点。'
+            : routeProfile(chosen).focus + '。红线会撞网或被拦，黄线有防守，青线是空当。'
+          : '观察黑尾的手和音驹后排的站位。白线只显示球路。',
+        '<span class="aim-hint">点击球场选择落点，W 切换轻吊</span>',
+      );
+      break;
+    case 'counterPass':
+    case 'counterSet':
+    case 'counterHit':
+    case 'counterDig': {
+      const r = counter,
+        reading = phase === 'counterPass',
+        back = phase === 'counterDig';
+      const lead = reading
+        ? rivalsShort[r.first] + '救起 · ' + rivalsShort[r.passer] + (r.passer === 1 ? '补传' : '组织')
+        : back
+          ? r.readout + ' · ' + homeShort[r.owner] + '主防'
+          : r.name;
+      guardUI(
+        lead,
+        back && r.outside
+          ? '我方触手！跑出界线追新圈，差一步按空格。'
+          : drill?.kind === 2
+            ? '看准距离再按空格。单手救起也计入鱼跃。'
+            : back
+              ? r.owner === 3
+                ? '跑到位后松手，差两个身位可按空格飞扑。'
+                : homeShort[r.owner] + '在跟球，守好左侧空当。'
+              : reading
+                ? '前排自动拦网。守住左半场，留意网前。'
+                : '注意攻手挥臂，提前调整站位。',
+      );
+      break;
+    }
+    case 'counterBlock':
+      info('BLOCK   /   乌野拦网', counter.defense.text, '球落向音驹前场。', '');
+      break;
+    case 'cover':
+      info(
+        'SAVE   /   4 号 西谷夕',
+        '极限保护！',
+        '每分一次。扑起拦回球，重新组织两翼进攻。',
+        btn(' ', coverHit ? '已扑救' : '扑救！', '', 'gold single', coverHit),
+      );
+      break;
+    case 'spike':
+    case 'miss':
+      info('IN PLAY   /   回合进行中', '球还没落地', '保持专注，准备下一次触球。', '');
+      break;
+    case 'result':
+      info(
+        finished ? '关键一分    /    乌野 × 音驹' : 'RALLY    /    第 ' + round + ' 分',
+        finished ? (won ? '乌野拿下这一拍！' : '音驹拿下这一拍') : point ? '乌野得分！' : '音驹得分',
+        why,
+        btn(' ', finished ? '查看回合复盘' : '下一球  ›', '', 'gold single'),
+      );
+      break;
+  }
+}
+function panel(heading, body, options) {
+  releaseKeys();
+  stopped = true;
+  mixCrowd();
+  $('overlay').hidden = false;
+  $('panel').innerHTML =
+    '<div class="en">NEXT BALL   /   乌野高中排球部</div><h1>' +
+    heading +
+    '</h1>' +
+    body +
+    '<div class="row">' +
+    options
+      .map(
+        ([key, title], i) =>
+          '<button data-do="' + key + '" class="' + (i ? '' : 'gold') + '">' + title + '</button>',
+      )
+      .join('') +
+    '</div>';
+}
+function closePanel() {
+  stopped = false;
+  $('overlay').hidden = true;
+  ui();
+}
+function recap() {
+  let cp = chapters[ch],
+    route = routeProfile(lastAttack?.route ?? 0);
+  const timeline = rallyLog
+    .map(
+      (e, i) =>
+        '<div class="replay-item ' +
+        (e.tone || 'neutral') +
+        '"><span>' +
+        String(i + 1).padStart(2, '0') +
+        '</span><p>' +
+        e.text +
+        '</p></div>',
+    )
+    .join('');
+  const routeLine = lastAttack
+    ? '本回合主攻　<strong>' +
+      route.name +
+      '</strong>　' +
+      (lastAttack.decoy ? '月岛佯攻已使用' : '没有使用佯攻')
+    : '本回合在接球阶段结束';
+  const counterLine = counter?.name
+    ? '<p>末次反击　<strong>' +
+      counter.name +
+      '</strong>　' +
+      (counter.defense?.text || '研磨完成组织') +
+      '</p>'
+    : '';
+  panel(
+    (won ? '乌野拿下' : '音驹拿下') + '　' + us + ' ∶ ' + them,
+    '<p>救起 <strong>' +
+      stats.saves +
+      '</strong> 球　完美一传 <strong>' +
+      stats.perfect +
+      '</strong> 次　保护 <strong>' +
+      coverCount +
+      '</strong> 次　空网 <strong>' +
+      stats.free +
+      '</strong> 次　被救起 <strong>' +
+      stats.saved +
+      '</strong> 次　拦网/失误 <strong>' +
+      stats.blocked +
+      '</strong> 次</p><p>' +
+      routeLine +
+      '</p>' +
+      counterLine +
+      '<div class="replay"><div class="replay-title">这一拍的过程</div>' +
+      timeline +
+      '</div><p>' +
+      (won ? cp.end : '西谷把球捡起来。“再来一次。看清黑尾的脚。”') +
+      '</p><p><strong>' +
+      (won
+        ? cp.gain
+        : !lastAttack
+          ? '防守提示 · 按住 W 上前，出现金色对勾时松开。'
+          : counter?.defense?.kind === 'kill'
+            ? '防守提示 · 先移动，距离还差两个身位时再按空格扑救。'
+            : '提示 · ' + route.focus + '，下一拍先改变传球方向。') +
+      '</strong></p>',
+    [
+      ['restart', '再打一遍这一分'],
+      ['chapters', '回到训练赛'],
+    ],
+  );
+}
+function pause() {
+  if (drill) {
+    if (phase === 'drillDone') {
+      drillSummary();
+      return;
+    }
+    panel(
+      '训练暂停',
+      '<p>' +
+        lessons[drill.kind][0] +
+        '　' +
+        drill.no +
+        ' / 10</p><p>' +
+        lessons[drill.kind][1] +
+        '</p>',
+      [
+        ['resume', '继续'],
+        ['settings', '设置'],
+        ['again', '重练'],
+        ['lessons', '换组'],
+        ['home', '退出'],
+      ],
+    );
+    return;
+  }
+  panel(
+    '比赛暂停',
+    '<p>垃圾场决战 · 关键一分　 /　乌野高中　' +
+      us +
+      ' ∶ ' +
+      them +
+      '　音驹高中</p><p>按 G 可直接调整操作、节奏和音驹战术。接球圈始终保留。</p>',
+    [
+      ['resume', '继续'],
+      ['settings', '比赛设置'],
+      ['restart', '重打这一分'],
+      ['chapters', '回到训练赛'],
+    ],
+  );
+}
+function help() {
+  panel(
+    '打好这一分',
+    '<p><strong>01　西谷接球　WASD</strong>　W 向网前，S 后退，A / D 横移。也可点击或按住拖动我方场地。到位后松手，自动垫球。站稳更容易接到位。</p><p><strong>02　鱼跃　空格</strong>　差两个身位时沿移动方向扑出。松开方向再扑会朝来球伸手。滑地、起身时不能连续扑救。</p><p><strong>03　传球　A / S / D / F</strong>　东峰高球、月岛快攻、田中背传、日向后排负节奏。Q 让月岛佯攻。影山接球后，月岛补传两翼。</p><p><strong>04　进攻　鼠标 / W</strong>　点音驹场地选落点，W 切换轻吊。第一次被拦回时按空格保护。</p><p><strong>05　防反　继续控制西谷</strong>　前排自动拦网。你守左侧深区和网前，影山、日向补中右。淡色区域是预判，虚线圈在过网后变实线。白色虚线是手臂可及范围。紫色菱形指示目标，橙色勉强、绿色可接、金色对勾表示已到位，蓝色由队友主防。拦网触手后跟着新圈，可跑过边线和底线。</p>',
+    [
+      ['resume', '回到球场'],
+      ['settings', '比赛设置'],
+    ],
+  );
+}
+function chaptersMenu() {
+  panel('选择训练赛', '<p>从选定章节的起始比分重新开始。通关后可解锁下一章。</p>', [
+    ...chapters.slice(0, Math.min(unlocked + 1, 3)).map((v, i) => [String(i), v.name]),
+    ['resume', '返回'],
+  ]);
+}
+$('panel').onclick = (e) => {
+  let key = e.target.closest('button')?.dataset.do;
+  if (!key) return;
+  if (key.startsWith('opt-') || key === 'default') {
+    changeSetting(key);
+    return;
+  }
+  closePanel();
+  if (key === 'lessons') drillMenu();
+  else if (key.startsWith('lesson')) startDrill(Number(key.at(-1)));
+  else if (key === 'again') startDrill(drill.kind);
+  else if (key === 'home') newGame(0);
+  else if (key.startsWith('bio')) roster(Number(key.at(-1)));
+  else if (key === 'pause') pause();
+  else if (key === 'settings') settings();
+  else if (key === 'restart') newGame(ch);
+  else if (key === 'next') newGame(ch + 1);
+  else if (key === 'chapters') chaptersMenu();
+  else if (key !== 'resume') newGame(Number(key));
+};
+function act(k) {
+  wake();
+  if (k === 'ESCAPE') {
+    if (stopped) closePanel();
+    else pause();
+    return;
+  }
+  if (stopped) return;
+  if (k === 'G') {
+    settings();
+    return;
+  }
+  if (k === 'T' && phase === 'ready') {
+    drillMenu();
+    return;
+  }
+  if (k === ' ') {
+    if (phase === 'drillDone') drillSummary();
+    else if (guarding()) dive();
+    else if (phase === 'cover') protect();
+    else if (phase === 'ready' || (phase === 'result' && !finished)) startPlay();
+    else if (phase === 'result') recap();
+    return;
+  }
+  const i = keys.indexOf(k);
+  if (guarding()) {
+    if ('WASD'.includes(k)) {
+      held.add(k);
+      guard.dest = null;
+      $('key' + k)?.classList.add('down');
+    }
+  } else if (phase === 'set') {
+    if (k === 'Q') fake();
+    else if (i >= 0) choose(i);
+  } else if (phase === 'aim') {
+    if (k === 'W') {
+      tip = !tip;
+      sound(310, 0.1);
+      ui();
+    } else if (i >= 0) smash([i === 0 ? -3.8 : i === 2 ? 3.8 : 0, -8.45]);
+  }
+}
+$('actions').onclick = (e) => {
+  let b = e.target.closest('button');
+  if (b) act(b.dataset.key);
+};
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toUpperCase();
+  if (
+    e.ctrlKey ||
+    e.altKey ||
+    e.metaKey ||
+    ![' ', 'A', 'S', 'D', 'F', 'W', 'Q', 'T', 'G', 'ESCAPE'].includes(k)
+  )
+    return;
+  e.preventDefault();
+  if (!e.repeat) act(k);
+});
+window.addEventListener('keyup', (e) => {
+  const k = e.key.toUpperCase();
+  held.delete(k);
+  $('key' + k)?.classList.remove('down');
+});
+window.addEventListener('blur', () => {
+  releaseKeys();
+  if (!stopped && guarding()) pause();
+});
+function locate(e) {
+  const r = canvas.getBoundingClientRect(),
+    x = ((e.clientX - r.left) * W) / r.width,
+    y = ((e.clientY - r.top) * H) / r.height;
+  return floorXY(x, y);
+}
+function pointer(e, click) {
+  if (stopped) return;
+  const [x, y] = locate(e),
+    legal = Math.abs(x) <= 4.5 && y >= -9 && y < 0;
+  canvas.style.cursor =
+    phase === 'aim' && legal ? 'crosshair' : guarding() || phase === 'set' ? 'pointer' : 'default';
+  if (phase === 'aim' && legal) {
+    aim = [x, y];
+    if (click) smash(aim);
+  } else if (
+    guarding() &&
+    !guard.dive &&
+    y >= 0 &&
+    (click || (e.buttons === 1 && canvas.hasPointerCapture(e.pointerId)))
+  ) {
+    if (click) canvas.setPointerCapture(e.pointerId);
+    guard.dest = chasePoint(x, y);
+  } else if (click && phase === 'set') {
+    const i = [0, 1, 2, 3]
+      .map((i) => [i, team[attackerSlot(i)]])
+      .sort(([, a], [, b]) => Math.hypot(x - a.x, y - a.y) - Math.hypot(x - b.x, y - b.y))[0][0];
+    act(keys[i]);
+  }
+}
+canvas.addEventListener('pointermove', (e) => pointer(e, false));
+canvas.addEventListener('pointerdown', (e) => {
+  if (!e.button) pointer(e, true);
+});
+$('settings').onclick = settings;
+$('roster').onclick = () => roster(0);
+$('help').onclick = help;
+$('pause').onclick = pause;
+function icon() {
+  $('sound').innerHTML =
+    '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path d="' +
+    (on ? 'M16 8q4 4 0 8M19 5q7 7 0 14' : 'M16 9l6 6M22 9l-6 6') +
+    '"/></svg>';
+}
+$('sound').onclick = () => {
+  on = !on;
+  icon();
+  wake();
+  sound(600);
+};
+icon();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && !stopped && !['ready', 'result'].includes(phase)) pause();
+});
