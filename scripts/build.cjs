@@ -18,6 +18,7 @@ const modules = [
   'serve',
   'serve-view',
   'service-practice',
+  'receive-serve',
   'controls',
   'squad',
   'portrait',

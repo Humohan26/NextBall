@@ -8,13 +8,16 @@ function syncMovement() {
   if (physicalKeys.size) guard.dest = null;
 }
 const guarding = () =>
+  receivingServe() ||
   ['read', 'dig', 'counterPass', 'counterSet', 'counterHit', 'counterDig'].includes(phase);
 const targetNow = () =>
-  ['read', 'dig'].includes(phase)
-    ? land
-    : ['counterHit', 'counterDig'].includes(phase)
-      ? counter.target
-      : null;
+  phase === 'oppFlight'
+    ? incomingServe.marker
+    : ['read', 'dig'].includes(phase)
+      ? land
+      : ['counterHit', 'counterDig'].includes(phase)
+        ? counter.target
+        : null;
 const guard = { vx: 0, vy: 0, dest: null, queued: null, dive: null, stride: 0 };
 let setterSlot = 4,
   receiveSlot = 3;
@@ -60,6 +63,7 @@ function leadOwner(a) {
   return x < -0.48 || (x < 0.24 && cost(3) < cost(backup) + 0.55) ? 3 : backup;
 }
 function activeOwner() {
+  if (phase === 'oppFlight') return incomingServe.owner;
   if (phase === 'counterHit') return counter.predictedOwner;
   if (phase === 'counterDig') return counter.owner;
   return 3;
@@ -69,6 +73,8 @@ function playRate(u, moving = running()) {
   return 1 - (1 - baseRate(u, moving)) * tempoFactor();
 }
 function baseRate(u, moving) {
+  if (phase === 'oppFlight' && incomingServe.owner === 3 && !incomingServe.fault)
+    return lerp(incomingServe.style === 1 ? 0.76 : 0.81, 1, clamp((u - 0.68) / 0.32));
   if (phase === 'dig') return 0.88;
   if (!counter || counter.id === 'free') return 1;
   if (phase === 'counterSet') return 1 - 0.15 * clamp((u - 0.46) * 3);
@@ -191,7 +197,8 @@ function passQuality(a) {
   });
 }
 function saveMove(a) {
-  if (guard.dive) return guard.dive.extended ? '单手救起' : guard.dive.side ? '侧扑救起' : '鱼跃救起';
+  if (guard.dive)
+    return guard.dive.extended ? '单手救起' : guard.dive.side ? '侧扑救起' : '鱼跃救起';
   const p = team[3],
     dx = a[0] - p.x,
     dy = a[1] - p.y;
@@ -248,8 +255,9 @@ function stepGuard(dt) {
     p.depth = g.vy / 5.55;
     const a = targetNow();
     if (g.queued) p.crouch = 1;
-    if (a && ['dig', 'counterDig'].includes(phase) && t / flight.d > 0.58) {
-      const ready = clamp((t / flight.d - 0.58) * 3.8) * clamp(2 - Math.hypot(p.x - a[0], p.y - a[1]));
+    if (a && ['dig', 'counterDig', 'oppFlight'].includes(phase) && t / flight.d > 0.58) {
+      const ready =
+        clamp((t / flight.d - 0.58) * 3.8) * clamp(2 - Math.hypot(p.x - a[0], p.y - a[1]));
       if (ready > 0.1) {
         p.pose = 'dig';
         p.kneel = clamp((p.y - a[1] - 0.46) * 3) * ready;
@@ -308,6 +316,9 @@ function missDig(label, slot) {
     recordDrill(slot, 0, reason);
     return;
   }
-  fly([ball[0], ball[1] + 0.2, 0], 0.19, 0);
+  if (phase === 'oppFlight') {
+    const s = incomingServe;
+    fly(s.end, s.duration * (1 - s.fraction), s.arc * (1 - s.fraction) ** 2);
+  } else fly([ball[0], ball[1] + 0.2, 0], 0.19, 0);
   phaseTo('miss');
 }

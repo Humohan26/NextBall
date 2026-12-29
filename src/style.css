@@ -665,6 +665,20 @@ header #settings {
 #actions .settings {
   max-width: 150px;
 }
+#actions:has([data-key='E']):has([data-key='T']) {
+  gap: 9px;
+}
+#actions:has([data-key='E']):has([data-key='T']) button {
+  font-size: 19px;
+  gap: 7px;
+  padding: 0 3px;
+}
+#actions:has([data-key='E']):has([data-key='T']) small {
+  font-size: 14px;
+}
+#actions:has([data-key='E']):has([data-key='T']) .single {
+  flex: 1.14;
+}
 #actions:has([data-key='F'].training) button,
 #actions:has([data-key='V']) button {
   padding: 0 8px;

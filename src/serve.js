@@ -13,10 +13,10 @@ function selectServeType(type) {
   serve.power = type === 1;
 }
 // 过网后先轻微反向摆动，再向另一侧偏移。发球时一次采样，绘制与接发共用此曲线。
-function floatOffset(f) {
-  if (!serve.drift) return 0;
-  const u = clamp((f - serve.cross) / (1 - serve.cross));
-  return serve.drift * (smoothServe((u - 0.26) / 0.68) - 0.23 * Math.sin(PI * u) ** 2);
+function floatOffset(f, path = serve) {
+  if (!path.drift) return 0;
+  const u = clamp((f - path.cross) / (1 - path.cross));
+  return path.drift * (smoothServe((u - 0.26) / 0.68) - 0.23 * Math.sin(PI * u) ** 2);
 }
 const serveMap = { x: 1198, y: 177, side: 198 };
 const smoothServe = (u) => clamp(u) ** 2 * (3 - 2 * clamp(u));

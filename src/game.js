@@ -246,6 +246,7 @@ function newGame(n) {
   updatePlayers(0.5);
 }
 function resetPlay() {
+  incomingServe = null;
   serve = null;
   resetGuard();
   relay = null;
@@ -315,9 +316,10 @@ function moveBall(u) {
   ball = flight.a.map((x, i) => lerp(x, flight.b[i], u));
   ball[2] += 4 * flight.h * u * (1 - u);
   if (
-    (phase === 'dig' || phase === 'counterDig') &&
+    (phase === 'dig' || phase === 'counterDig' || phase === 'oppFlight') &&
     guard.dive &&
-    (phase === 'dig' || counter.owner === 3)
+    (phase !== 'oppFlight' || !incomingServe.fault) &&
+    activeOwner() === 3
   ) {
     // 只在能救到的最后一段球路对齐前臂，判定使用原落点。
     ball[2] -= 0.51 * clamp((u - 0.72) / 0.28) ** 2 * team[3].dive;
@@ -470,7 +472,11 @@ function choose(i) {
   if (coverHit) {
     const previous = history.length > 1 ? history[history.length - 2] : -1;
     lastDefense = previous === i ? '黑尾记住了上一拍，提前合拢中路' : '黑尾被迫换位，后排重新补防';
-    rallyLog.push({ kind: 'read', text: lastDefense + '。', tone: previous === i ? 'warn' : 'good' });
+    rallyLog.push({
+      kind: 'read',
+      text: lastDefense + '。',
+      tone: previous === i ? 'warn' : 'good',
+    });
   }
   // 拦网已按本次佯攻定好，再更新连续次数。同一分内第三次连续佯攻会被识破。
   streak = decoy ? streak + 1 : 0;
@@ -510,15 +516,39 @@ function shotInfo(dest, late = false) {
   const blockReach = Math.max(0.2, reach - routeOpening + (sameRoute ? 0.12 : 0) + rp.blockAdjust);
   const blocker =
     height < 3.18
-      ? blocks.findIndex((b) => Math.abs(b - routeX(chosen)) < 1.04 && Math.abs(cross - b) < blockReach)
+      ? blocks.findIndex(
+          (b) => Math.abs(b - routeX(chosen)) < 1.04 && Math.abs(cross - b) < blockReach,
+        )
       : -1;
   const blocked = blocker >= 0;
-  const duration = late ? 1.32 : tip ? 0.94 : [0.49, 0.45, 0.49, 0.49][chosen] + (pass === 1 ? 0.06 : 0);
+  const duration = late
+    ? 1.32
+    : tip
+      ? 0.94
+      : [0.49, 0.45, 0.49, 0.49][chosen] + (pass === 1 ? 0.06 : 0);
   const defense = readBackcourt(dest, arc, duration);
   // 在合法过网前，进攻必须先避开球网和实际起跳的拦网人。
   const result =
-    height < 2.43 ? 'net' : blocked ? 'block' : defense.dist <= defense.saveRadius ? 'save' : 'kill';
-  return { cross, height, arc, netU, ...defense, blocked, blocker, switched, result, duration, late };
+    height < 2.43
+      ? 'net'
+      : blocked
+        ? 'block'
+        : defense.dist <= defense.saveRadius
+          ? 'save'
+          : 'kill';
+  return {
+    cross,
+    height,
+    arc,
+    netU,
+    ...defense,
+    blocked,
+    blocker,
+    switched,
+    result,
+    duration,
+    late,
+  };
 }
 let shot;
 function smash(dest, late = false) {
@@ -705,6 +735,11 @@ function tick(dt) {
     f.y += f.v * dt;
   }
   fx = fx.filter((f) => f.life > 0);
+  if (receivingServe()) {
+    updatePlayers(dt, inputDt);
+    tickIncomingServe();
+    return;
+  }
   if (serving()) {
     tickServe(dt);
     return;
@@ -798,6 +833,10 @@ function updatePlayers(dt, inputDt = dt) {
     p.pose = '';
     p.swing = 0;
   }
+  if (receivingServe()) {
+    updateServeFormation(dt, inputDt);
+    return;
+  }
   if (phase === 'result') {
     if (guard.dive) stepGuard(dt);
     return;
@@ -843,6 +882,10 @@ function updatePlayers(dt, inputDt = dt) {
       }
       if (i === setterSlot && ['receive', 'set'].includes(phase)) {
         followPass(q, dt, u);
+      } else if (incomingServe && phase === 'receive' && i === receiveSlot && t < 0.32) {
+        q.pose = 'dig';
+        q.crouch = 0.94;
+        q.lean = clamp((land[0] - q.x) * 1.3, -1, 1) * (1 - t / 0.32);
       } else if (attacking && i === attackerSlot(chosen)) {
         move(q, routeX(i), routeY(i), 9);
         q.jump =
@@ -866,6 +909,8 @@ function updatePlayers(dt, inputDt = dt) {
       }
     } else {
       if (attacking) moveDefender(p, i - 3);
+      else if (incomingServe && chain === 1 && phase === 'receive')
+        runTo(p, far[i][0], far[i][1], 5.6, dt);
       else move(p, ...far[i]);
       if (i === 3 && (phase === 'cover' || (phase === 'receive' && coverHit))) {
         if (coverHit) {

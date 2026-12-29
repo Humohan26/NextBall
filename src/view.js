@@ -180,20 +180,23 @@ function cue() {
   const slack = left - Math.max(0, m - assistedReach()) / 5.55 - Math.max(0, 5.55 - toward) / 64;
   const urgent = slack < 0,
     close = slack < 0.27;
-  const perfect = !partner && ready === 3;
+  const estimating = phase === 'oppFlight' && incomingServe.drift && !incomingServe.read;
+  const perfect = !partner && ready === 3 && !estimating;
   const col = partner
     ? sky
-    : perfect
-      ? perfectGold
-      : ready === 2
-        ? mint
-        : ready === 1
-          ? amber
-          : urgent
-            ? red
-            : close
-              ? amber
-              : approach;
+    : estimating && ready
+      ? mint
+      : perfect
+        ? perfectGold
+        : ready === 2
+          ? mint
+          : ready === 1
+            ? amber
+            : urgent
+              ? red
+              : close
+                ? amber
+                : approach;
   const keys = [];
   if (Math.abs(dy) > 0.4 * m) keys.push(dy > 0 ? 'S' : 'W');
   if (Math.abs(dx) > 0.4 * m) keys.push(dx > 0 ? 'D' : 'A');
@@ -203,11 +206,13 @@ function cue() {
   const lunge = practiceDive || (urgent && m < 3.65 && left < 0.65);
   const move = dy < -1.3 ? '上前' : dy > 1.3 ? '后撤' : dx < 0 ? '左移' : '右移';
   const label = partner
-    ? homeShort[activeOwner()] + '主防'
+    ? homeShort[activeOwner()] + (phase === 'oppFlight' ? '主接' : '主防')
     : guard.queued || guard.dive
       ? diveState()
       : ready
-        ? ['', '勉强够到', '可接 · 再靠近', '到位 · 稳住'][ready]
+        ? estimating
+          ? '预判 · 留意飘移'
+          : ['', '勉强够到', '可接 · 再靠近', '到位 · 稳住'][ready]
         : !show
           ? counter?.outside
             ? '追出场外'
@@ -243,7 +248,7 @@ function directionCue() {
     dy = y - sy,
     len = Math.hypot(dx, dy),
     col = q.col;
-  const predicted = phase === 'counterHit',
+  const predicted = phase === 'counterHit' || (phase === 'oppFlight' && !incomingServe.read),
     size = k * 0.33;
   c.save();
   if (q.show && !q.partner && !q.ready && !guard.dive && len > 29) {
@@ -272,6 +277,18 @@ function directionCue() {
   }
   const [a, b] = q.a;
   // 旧圈只短暂残留。深色衬线让白色地板线、球衣和人影上都能读出新位置。
+  if (
+    phase === 'oppFlight' &&
+    incomingServe.read &&
+    incomingServe.drift &&
+    Math.abs(a - incomingServe.before[0]) > 0.15
+  ) {
+    const [oldX, oldY] = proj(...incomingServe.before);
+    c.setLineDash([5, 5]);
+    floorRing(...incomingServe.before, 0.29, null, '#fff9', 2);
+    c.setLineDash([]);
+    line(oldX, oldY, x, y, '#ffeda0cc', 3);
+  }
   if (counter?.touch && phase === 'counterDig' && t < 0.32) {
     const [ox, oy] = counter.before,
       [bx, by] = proj(ox, oy);
@@ -362,7 +379,14 @@ function guardHud() {
     const note = r.pressure;
     box(27, 360, 266, 91, '#08172ef0', 13);
     txt(rivalsShort[r.first] + ' · ' + note.action, 45, 386, 17, '#dae7ff', 'left');
-    txt(note.reason, 45, 420, Math.min(19,226/note.reason.length), note.restricted?mint:yellow, 'left');
+    txt(
+      note.reason,
+      45,
+      420,
+      Math.min(19, 226 / note.reason.length),
+      note.restricted ? mint : yellow,
+      'left',
+    );
   }
   const state =
     guard.dive || guard.queued
@@ -422,6 +446,7 @@ function drillHud() {
   }
 }
 function hud() {
+  if (receivingServe()) return receivingHud();
   if (phase === 'serviceReview') return serviceReviewHud();
   if (serve?.practice) {
     serviceProgress();
@@ -639,12 +664,13 @@ function hud() {
 function draw() {
   if (serving()) return drawServe();
   c.save();
+  if (incomingServe) frameReceivingCourt();
   if (shake) c.translate(Math.sin(time * 84) * shake, Math.cos(time * 73) * shake);
   c.drawImage(arena, 0, 0, W, H);
   if (focusLevel > 0.01) {
     c.save();
     c.globalAlpha = focusLevel;
-    box(0, 0, W, H, '#050f2966');
+    box(-160, -160, W + 320, H + 160, '#050f2966');
     const [x, y] = proj(team[3].x, team[3].y);
     const halo = c.createRadialGradient(x, y - 45, 0, x, y - 45, 230);
     halo.addColorStop(0, '#fff1a642');
@@ -721,6 +747,7 @@ function draw() {
   if (
     [
       'dig',
+      'oppFlight',
       'spike',
       'toss',
       'receive',
@@ -755,7 +782,14 @@ function draw() {
     ring(x, y, r + 6, r + 6, '#fffada', 3);
     c.restore();
   }
-  drawBall(x, y, r, time * (phase === 'aim' || phase === 'ready' ? 0.6 : 6));
+  drawBall(
+    x,
+    y,
+    r,
+    phase === 'oppFlight'
+      ? t * (incomingServe.drift ? 0.42 : 14)
+      : time * (phase === 'aim' || phase === 'ready' || phase === 'oppToss' ? 0.6 : 6),
+  );
   if (flash > 0) {
     c.save();
     c.globalAlpha = clamp(flash * 4);
@@ -764,7 +798,14 @@ function draw() {
     c.restore();
   }
   for (let f of fx)
-    line(f.x, f.y, f.x + f.u * 0.06, f.y + f.v * 0.06, 'rgba(255,245,160,' + clamp(f.life * 6) + ')', 4);
+    line(
+      f.x,
+      f.y,
+      f.x + f.u * 0.06,
+      f.y + f.v * 0.06,
+      'rgba(255,245,160,' + clamp(f.life * 6) + ')',
+      4,
+    );
   if (['aim', 'spike'].includes(phase)) speedLines(phase === 'aim' ? 0.38 : clamp(1 - t * 4));
   c.restore();
   hud();
