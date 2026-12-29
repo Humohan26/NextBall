@@ -1,0 +1,17 @@
+node_modules/
+test-results/
+playwright-report/
+coverage/
+*.log
+.env
+.env.*
+*.pem
+*.key
+*.ts
+*.mp4
+*.mkv
+*.zip
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
