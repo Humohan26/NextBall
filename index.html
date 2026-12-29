@@ -1657,6 +1657,9 @@ try {
   unlocked = clamp(parseInt(localStorage.getItem('nextball-cleared')) || 0, 0, 3);
   ch = Math.min(unlocked, chapters.length - 1);
 } catch {}
+// 球场贴图用固定种子绘制，对局则每次打开都换一个。地址后加 #seed=7 再刷新可重放同一局。
+const fixedSeed = /^#seed=(\d+)$/.exec(location.hash);
+seed = fixedSeed ? Number(fixedSeed[1]) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0];
 let audio,
   on = true,
   crowd;
@@ -1857,6 +1860,7 @@ function setUp() {
     setterSlot = 4;
     receiveSlot = 3;
     guard.dive = null;
+    decoy = false; // 佯攻只对当次传球有效，保护后重新组织
   }
   stats.saves++;
   if (pass === 3) stats.perfect++;
@@ -2009,6 +2013,8 @@ function choose(i) {
   if (i === 0) coverage[0][1] -= 1.15;
   if (i === 2) coverage[2][0] += bias * 0.55;
   if (i === 1 && quick) coverage[1] = [bias * 0.85, -6.25];
+  // 拦网已按本次佯攻定好，再更新连续次数。同一分内第三次连续佯攻会被识破。
+  streak = decoy ? streak + 1 : 0;
   marked = -1;
   if (lastKill) {
     marked = lastKill[0] < -1.55 ? 0 : lastKill[0] > 1.55 ? 2 : 1;
@@ -2205,12 +2211,10 @@ function finish(ok, msg) {
   trail = [];
   rallyLog.push({ kind: 'finish', text: msg, tone: ok ? 'good' : 'bad' });
   if (ok) {
-    streak = decoy ? streak + 1 : 0;
     us++;
     stats.kills++;
     flow = Math.min(3, flow + 1);
   } else {
-    streak = 0;
     them++;
     flow = 0;
   }

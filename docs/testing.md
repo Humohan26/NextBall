@@ -23,6 +23,8 @@ npm.cmd test
 
 在 macOS 或 Linux 上可使用 `npm ci`、`npx playwright install chromium` 和 `NEXTBALL_BROWSER=chromium npm test`。这些平台尚未实测。测试生成的图片在 `test-results/`，不纳入版本控制。
 
+每次打开游戏会换一个随机种子。在地址后加 `#seed=7` 再刷新，可重放同一局。测试入口固定使用该种子。
+
 | 命令 | 检查内容 | 本次结果 |
 | --- | --- | --- |
 | `npm run check:build` | 重新在内存中生成 HTML，同提交的入口逐字比较 | 一致 |
