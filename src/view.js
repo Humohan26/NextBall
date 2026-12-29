@@ -741,6 +741,10 @@ function draw() {
 }
 newGame(ch);
 updatePlayers(0.1);
+// 改变窗口大小会清空画布。暂停时没有逐帧重绘，需要补画一次。
+window.addEventListener('resize', () => {
+  if (stopped) draw();
+});
 let last = performance.now();
 function animate(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
