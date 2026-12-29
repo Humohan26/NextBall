@@ -8,6 +8,7 @@ const modules = [
   'rules',
   'arena',
   'settings',
+  'attack',
   'game',
   'libero',
   'relay',

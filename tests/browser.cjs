@@ -19,19 +19,30 @@ const assert = require('node:assert/strict');
     });
     await p.goto(entry);
     assert.ok((await p.title()).includes('单分篇 v' + require('../package.json').version));
-    for (const [width, height] of [[1920, 1080], [1536, 640], [1024, 768], [1152, 720]]) {
+    for (const [width, height] of [
+      [1920, 1080],
+      [1536, 640],
+      [1024, 768],
+      [1152, 720],
+    ]) {
       await p.setViewportSize({ width, height });
-      await p.waitForFunction(() => {
-        const rect = $('game').getBoundingClientRect();
-        const actions = $('actions').getBoundingClientRect();
-        const expected = Math.min(innerWidth, (innerHeight * 16) / 9);
-        return (
-          Math.abs(rect.width - expected) < 1 &&
-          Math.abs(rect.width / rect.height - 16 / 9) < 0.001 &&
-          rect.left >= -1 && rect.top >= -1 &&
-          actions.right <= innerWidth + 1 && actions.bottom <= innerHeight + 1
-        );
-      }, null, { timeout: 3000 });
+      await p.waitForFunction(
+        () => {
+          const rect = $('game').getBoundingClientRect();
+          const actions = $('actions').getBoundingClientRect();
+          const expected = Math.min(innerWidth, (innerHeight * 16) / 9);
+          return (
+            Math.abs(rect.width - expected) < 1 &&
+            Math.abs(rect.width / rect.height - 16 / 9) < 0.001 &&
+            rect.left >= -1 &&
+            rect.top >= -1 &&
+            actions.right <= innerWidth + 1 &&
+            actions.bottom <= innerHeight + 1
+          );
+        },
+        null,
+        { timeout: 3000 },
+      );
     }
     const snap = async (n) => {
       await p.waitForTimeout(240);
@@ -55,7 +66,7 @@ const assert = require('node:assert/strict');
       );
       await p.mouse.click(u, v);
     };
-    await clickXY(-2.1, 4.05);
+    await clickXY(...(await p.evaluate(() => land)));
     await wait('set');
     assert.equal(await p.evaluate(() => pass), 3);
     await p.keyboard.press('q');
@@ -105,6 +116,7 @@ const assert = require('node:assert/strict');
       await p.evaluate(() => {
         on = false;
         prefs.tempo = 0;
+        seed = 7; // 固定身前球，另由 balance.cjs 验证其他落点。
         newGame(0);
         draw();
       });
@@ -151,7 +163,10 @@ const assert = require('node:assert/strict');
     await clickKey('D');
     await runUntil(['aim']);
     await p.keyboard.press('w');
-    assert.equal(await p.evaluate(() => tip && defenseRadius() === 1.72), true);
+    assert.equal(
+      await p.evaluate(() => tip && shotInfo(aim).duration > 0.9 && shotInfo(aim).plans.length === 3),
+      true,
+    );
     await p.evaluate(() => {
       startPlay();
       guard.dest = land;
@@ -183,7 +198,7 @@ const assert = require('node:assert/strict');
         read = 1.32;
         const result = fooled();
         choose(2);
-        const actual = blocks.filter(x => Math.abs(x - routeX(2)) < 1.04).length;
+        const actual = blocks.filter((x) => Math.abs(x - routeX(2)) < 1.04).length;
         if (fooled() !== result || blockCount(2) !== actual || actual !== (result ? 1 : 2))
           throw Error('拦网提示和实际拦网不一致');
         return result;
@@ -211,6 +226,7 @@ const assert = require('node:assert/strict');
     await p.evaluate(() => {
       newGame(0);
       prefs.tempo = 0;
+      seed = 7;
       startPlay();
     });
     await p.keyboard.down('a');
@@ -230,6 +246,7 @@ const assert = require('node:assert/strict');
     assert.ok(await p.evaluate(() => !held.size && !guard.vx && !guard.vy));
     await p.evaluate(() => {
       newGame(0);
+      seed = 7;
       startPlay();
     });
     await runUntil(['dig'], 0.81);

@@ -350,7 +350,7 @@ function guardHud() {
   const r = counter,
     q = cue();
   const title = start
-    ? '第一球'
+    ? openingName
     : read
       ? rivalsShort[r.passer] + (r.passer === 1 ? '补传' : '组织')
       : back
@@ -459,7 +459,7 @@ function hud() {
     txt('对手  /  音驹高中', 1168, 241, 20, mint, 'left');
     txt('关键一分', 1166, 289, 32, '#fff', 'left');
     txt('比分 ' + cp.start.join(' ∶ '), 1168, 334, 18, '#d9eaff', 'left');
-    txt('W 向前跑，接起第一球。', 1168, 366, 18, '#d9eaff', 'left');
+    txt('看紫色菱形，移动西谷。', 1168, 366, 18, '#d9eaff', 'left');
   } else if (phase === 'receive' && coverHit) {
     box(405, 194, 628, 108, '#08172ef0', 15);
     txt('SECOND BALL  /  保护后继续', 447, 226, 18, mint, 'left');
@@ -526,11 +526,17 @@ function hud() {
       );
     } else {
       voiceBox(340, skillText());
-      const result = shotInfo(aim).result;
+      const preview = shotInfo(aim);
+      const result = preview.result;
       if (!previewAttack()) txt('自己判断落点', 48, 278, 24, mint, 'left');
       else
         txt(
-          { net: '会下网', block: '拦网封住了', save: '有人保护', kill: '发现空当' }[result],
+          {
+            net: '会下网',
+            block: rivalsShort[preview.blocker] + '封线',
+            save: digReadout(preview),
+            kill: '发现空当',
+          }[result],
           48,
           278,
           26,
@@ -559,13 +565,22 @@ function hud() {
     const [x, y] = proj(coverX, 3.5);
     ring(x, y, 52, 16, yellow, 4);
   }
-  if (phase === 'aim' && marked >= 0) {
-    const [u, v] = proj(...coverage[marked]);
-    ring(u, v, 39, 11, yellow, 3);
-    const d = defenderAt(marked);
-    box(1152, 206, 253, 110, '#0a172ee8', 13);
-    txt(d.name + '  /  ' + d.role, 1174, 236, 18, yellow, 'left');
-    txt('“' + d.call + '！”', 1174, 278, 18, '#fff', 'left');
+  if (phase === 'aim') {
+    const left = Math.max(0, attackClock - t);
+    const limited = Number.isFinite(left);
+    const color = left < 0.75 ? red : left < 1.5 ? yellow : mint;
+    box(27, 374, 265, 112, '#08172ef2', 14);
+    txt('出手时间', 48, 404, 17, '#d5e2f8', 'left');
+    txt(limited ? left.toFixed(1) + ' s' : '不限时', 270, 404, 21, color, 'right');
+    box(48, 426, 222, 7, '#344962', 4);
+    box(48, 426, 222 * (limited ? left / attackClock : 1), 7, color, 4);
+    txt(limited ? '超时将托高球过网' : '看站位，找空当', 48, 459, 16, '#d5e2f8', 'left');
+    if (marked >= 0 && previewAttack()) {
+      const p = opp[marked + 3];
+      const [u, v] = proj(p.x, p.y);
+      ring(u, v, 39, 11, yellow, 3);
+      tag(u, v + 27, rivalsShort[marked + 3] + ' · 守旧线', yellow);
+    }
   }
   if (bannerTime > 0 && phase !== 'result' && !counterActive()) {
     c.save();
@@ -628,9 +643,8 @@ function draw() {
   if (phase === 'aim') {
     tile(-4.5, -9, 4.5, 0, '#00ffe81c', mint, 4);
     if (previewAttack())
-      for (let [x, y] of coverage) {
-        let [a, b, s] = proj(x, y);
-        oval(a, b, defenseRadius() * s, defenseRadius() * s * 0.27, '#c143243d', '#ffeb9166', 2);
+      for (const [i, p] of opp.slice(3).entries()) {
+        floorRing(p.x, p.y, backPlan[i].arm, '#ffbc3422', '#ffeb9166', 2);
       }
   }
   const composite = drawCourtPlayers();
@@ -649,6 +663,7 @@ function draw() {
   }
   if (phase === 'aim')
     for (let x of blocks) {
+      if (Math.abs(x - routeX(chosen)) >= 1.04) continue;
       const [a, b] = proj(x, 0, 2.43);
       box(a - 35, b - 12, 70, 19, '#fb493b78', 5);
       line(a - 34, b - 4, a + 34, b - 4, '#ff5138', 5);
@@ -669,11 +684,14 @@ function draw() {
             ? yellow
             : '#ff4b44';
     const [x, y] = proj(...aim);
-    if (tip && previewAttack()) {
-      for (let [dx, dy] of si.defenders) {
-        const [px, py] = proj(dx, dy);
-        ring(px, py, 22, 8, '#ffdb5666', 2);
-      }
+    if (previewAttack() && si.result === 'save') {
+      const p = opp[si.idx + 3];
+      const [a, b] = proj(p.x, p.y),
+        [px, py] = proj(...si.touch);
+      c.setLineDash([6, 5]);
+      line(a, b, px, py, '#ffdb56ce', 3);
+      c.setLineDash([]);
+      ring(px, py, 18, 7, yellow, 2);
     }
     arcPath(ball, [...aim, 0], si.arc, '#08142ada');
     c.save();

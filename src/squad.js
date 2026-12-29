@@ -144,23 +144,11 @@ function skillText() {
       ? ['月岛萤  /  再快一次', '月岛牵制后接三号位快攻，黑尾慢半拍']
       : ['月岛萤  /  三号位快攻', '“球到这里，影山。”'];
   if (chosen === 3) return ['日向翔阳  /  后排·负节奏', '从三米线后快速起跳，黑尾来不及完全合拢'];
-  if (tip) {
-    const read = aim ? shotInfo(aim) : null;
-    return [
-      '田中龙之介  /  藏腕轻吊',
-      read?.result === 'save'
-        ? rivalsShort[read.idx + 3] + '正在前压，试试深区'
-        : '后排收缩，注意身后空当',
-    ];
-  }
+  if (tip) return ['田中龙之介  /  藏腕轻吊', '注意前排身后的空当'];
   return ['田中龙之介  /  直线强攻', '“给我看清楚，黑尾！”'];
 }
 function voiceBox(y, [name, words]) {
   box(1133, y, 289, 102, '#09182ef2', 12);
   txt(name, 1151, y + 28, 17, mint, 'left');
   txt(words, 1151, y + 68, Math.min(17, 251 / words.length), '#fff', 'left');
-}
-function defenseRadius() {
-  if (tip) return (chosen === 2 ? 1.72 : 1.94) + [0, 0.05, 0.1][ch];
-  return (chosen === 0 && pass === 1 ? 0.86 : 1.28) + [0, 0, 0][ch];
 }

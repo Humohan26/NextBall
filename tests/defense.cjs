@@ -16,6 +16,7 @@ const assert = require('node:assert/strict');
     for (const hints of [0, 2]) {
       await page.evaluate((h) => {
         newGame(0);
+        seed = 7;
         prefs.hints = h;
         startPlay();
       }, hints);
@@ -75,8 +76,14 @@ const assert = require('node:assert/strict');
       pause();
     });
     await page.setViewportSize({ width: 1100, height: 700 });
-    await page.waitForFunction(() => Math.abs($('game').getBoundingClientRect().width - 1100) < 1, null, { polling: 25, timeout: 3000 });
-    assert.ok(await page.evaluate(() => c.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] > 0));
+    await page.waitForFunction(
+      () => Math.abs($('game').getBoundingClientRect().width - 1100) < 1,
+      null,
+      { polling: 25, timeout: 3000 },
+    );
+    assert.ok(
+      await page.evaluate(() => c.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] > 0),
+    );
     await page.setViewportSize({ width: 1366, height: 768 });
     await click('resume');
     await page.locator('#settings').click();
@@ -285,6 +292,7 @@ const assert = require('node:assert/strict');
     );
     await page.evaluate(() => {
       newGame(0);
+      seed = 7;
       startPlay();
       team[3].y = land[1] + 1.01;
     });

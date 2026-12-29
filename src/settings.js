@@ -5,13 +5,14 @@ const tuning = [
   { angle: 5, buffer: 0.06, brake: 50, perfect: 0.54, good: 0.9 },
 ];
 const presets = [
-  { control: 0, tempo: 0, ai: 0, hints: 0, attack: 0, cover: 0 },
-  { control: 1, tempo: 1, ai: 1, hints: 1, attack: 0, cover: 1 },
-  { control: 2, tempo: 2, ai: 2, hints: 2, attack: 1, cover: 1 },
+  { control: 0, tempo: 0, clock: 0, ai: 0, hints: 0, attack: 0, cover: 0 },
+  { control: 1, tempo: 1, clock: 1, ai: 1, hints: 1, attack: 0, cover: 1 },
+  { control: 2, tempo: 2, clock: 2, ai: 2, hints: 2, attack: 1, cover: 1 },
 ];
 const options = [
   ['control', '操作容错', ['宽松', '适中', '精细']],
   ['tempo', '防守节奏', ['舒缓', '适中', '紧凑', '原速']],
+  ['clock', '出手时间', ['从容', '标准', '快速', '不限时']],
   ['ai', '音驹战术', ['基础', '均衡', '找空当']],
   ['hints', '跑位提示', ['箭头和按键', '紧急时提示', '只看接球圈']],
   ['attack', '进攻预览', ['标出空当', '仅看球路']],
@@ -73,11 +74,18 @@ function settings() {
   );
 }
 function changeSetting(key) {
+  const oldClock = prefs.clock;
   if (key === 'default') Object.assign(prefs, presets[0], { ai: 1 });
   else {
     const [, name, i] = key.split('-');
     if (name === 'preset') Object.assign(prefs, presets[i]);
     else prefs[name] = Number(i);
+  }
+  if (oldClock !== prefs.clock && ['toss', 'aim'].includes(phase)) {
+    const next = windowSeconds(chosen, pass, prefs.clock);
+    // 设置中改档保留已用的时间比例，暂停不会重置倒计时。
+    if (phase === 'aim') t = Number.isFinite(next) ? next * (t / attackClock) : 0;
+    attackClock = next;
   }
   try {
     localStorage.setItem('nextball-v13', JSON.stringify(prefs));
