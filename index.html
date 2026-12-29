@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-  <title>下一球 · 单分篇 v1.0.0 · 追到最后一拍 · 乌野 × 音驹</title>
+  <title>下一球 · 单分篇 v1.0.1 · 追到最后一拍 · 乌野 × 音驹</title>
   <style>
     * {
   box-sizing: border-box;
@@ -723,7 +723,7 @@ header #settings {
   </div>
   <script>
     'use strict';
-    const edition = '单分篇 v1.0.0';
+    const edition = '单分篇 v1.0.1';
 // ── src/rules.js ──
 // 纯规则层。球场单位为米，屏幕坐标为逻辑像素。浏览器与 Node 测试共用这份实现。
 const perspective = { originX: 720, originY: 316, width: 78, depth: 23.2, height: 70, slope: 0.033 };
@@ -1740,6 +1740,7 @@ function announce(str, d = 0.9) {
 function phaseTo(name) {
   phase = name;
   if (!guarding()) releaseKeys();
+  else syncMovement();
   t = 0;
   ui();
 }
@@ -1911,12 +1912,14 @@ function canNegative() {
 function availableAttack(i) {
   return canAttack({ route: i, grade: pass, setter: setterSlot, decoy });
 }
+let decoyWorked = false;
 function fooled() {
-  return decoy && streak < 2;
+  return decoy && decoyWorked;
 }
 function fake() {
   if (phase !== 'set' || !canFake() || decoy) return;
   decoy = true;
+  decoyWorked = streak < 2;
   sound(400, 0.14, 'sine', 760);
   lastDefense = fooled() ? '黑尾被月岛的空跑牵制' : '黑尾没有跟跳，佯攻价值下降';
   rallyLog.push({ kind: 'decoy', text: lastDefense + '。', tone: fooled() ? 'good' : 'warn' });
@@ -1950,13 +1953,17 @@ function blockPlan(i) {
   const wing = sign * (ch === 2 ? 3.14 : 3.39);
   return [i === 0 ? wing : -2.62, follow ? sign * 2.54 : centerX(), i === 2 ? wing : 2.62];
 }
-const blockCount = (i) => blockPlan(i).filter((x) => Math.abs(x - routeX(i)) < 1.04).length;
+// 出手后只读传球时保存的拦网位置，避免历史记录更新后再算一次。
+function blockCount(i) {
+  const plan = chosen === i && blocks ? blocks : blockPlan(i);
+  return plan.filter((x) => Math.abs(x - routeX(i)) < 1.04).length;
+}
 function choose(i) {
   if (phase !== 'set' || !availableAttack(i)) return;
   chosen = i;
   quick = primed && i === 1;
   negative = i === 3;
-  primed = decoy;
+  primed = fooled();
   blocks = blockPlan(i);
   history.push(i);
   if (!blockCount(i)) stats.free++;
@@ -2466,6 +2473,13 @@ function updatePlayers(dt, inputDt = dt) {
 // ── src/libero.js ──
 // 西谷的脚下坐标、鱼跃方向和球的落点均以场地米数计。
 const held = new Set();
+// 按住的键跨阶段保留。传球和扣球仍只响应第一次按下，不依赖系统重复事件。
+const physicalKeys = new Set();
+function syncMovement() {
+  if (!guarding() || stopped) return;
+  for (const k of physicalKeys) held.add(k);
+  if (physicalKeys.size) guard.dest = null;
+}
 const guarding = () =>
   ['read', 'dig', 'counterPass', 'counterSet', 'counterHit', 'counterDig'].includes(phase);
 const targetNow = () =>
@@ -3934,6 +3948,7 @@ function panel(heading, body, options) {
 }
 function closePanel() {
   stopped = false;
+  syncMovement();
   $('overlay').hidden = true;
   ui();
 }
@@ -4134,15 +4149,18 @@ window.addEventListener('keydown', (e) => {
   )
     return;
   e.preventDefault();
-  // 进入防守前就按住的方向键，靠系统的自动重复补记，不必松开重按。
-  if (!e.repeat || (guarding() && 'WASD'.includes(k) && !held.has(k))) act(k);
+  if (e.repeat) return;
+  if ('WASD'.includes(k)) physicalKeys.add(k);
+  act(k);
 });
 window.addEventListener('keyup', (e) => {
   const k = e.key.toUpperCase();
+  physicalKeys.delete(k);
   held.delete(k);
   $('key' + k)?.classList.remove('down');
 });
 window.addEventListener('blur', () => {
+  physicalKeys.clear();
   releaseKeys();
   if (!stopped && guarding()) pause();
 });
@@ -4198,6 +4216,10 @@ $('sound').onclick = () => {
 };
 icon();
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    physicalKeys.clear();
+    releaseKeys();
+  }
   if (document.hidden && !stopped && !['ready', 'result'].includes(phase)) pause();
 });
 

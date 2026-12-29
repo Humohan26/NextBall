@@ -180,8 +180,12 @@ const assert = require('node:assert/strict');
         pass = 3;
         decoy = false;
         if (use) fake();
+        read = 1.32;
         const result = fooled();
         choose(2);
+        const actual = blocks.filter(x => Math.abs(x - routeX(2)) < 1.04).length;
+        if (fooled() !== result || blockCount(2) !== actual || actual !== (result ? 1 : 2))
+          throw Error('拦网提示和实际拦网不一致');
         return result;
       });
     });

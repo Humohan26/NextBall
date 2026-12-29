@@ -221,6 +221,7 @@ function panel(heading, body, options) {
 }
 function closePanel() {
   stopped = false;
+  syncMovement();
   $('overlay').hidden = true;
   ui();
 }
@@ -421,15 +422,18 @@ window.addEventListener('keydown', (e) => {
   )
     return;
   e.preventDefault();
-  // 进入防守前就按住的方向键，靠系统的自动重复补记，不必松开重按。
-  if (!e.repeat || (guarding() && 'WASD'.includes(k) && !held.has(k))) act(k);
+  if (e.repeat) return;
+  if ('WASD'.includes(k)) physicalKeys.add(k);
+  act(k);
 });
 window.addEventListener('keyup', (e) => {
   const k = e.key.toUpperCase();
+  physicalKeys.delete(k);
   held.delete(k);
   $('key' + k)?.classList.remove('down');
 });
 window.addEventListener('blur', () => {
+  physicalKeys.clear();
   releaseKeys();
   if (!stopped && guarding()) pause();
 });
@@ -485,5 +489,9 @@ $('sound').onclick = () => {
 };
 icon();
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    physicalKeys.clear();
+    releaseKeys();
+  }
   if (document.hidden && !stopped && !['ready', 'result'].includes(phase)) pause();
 });

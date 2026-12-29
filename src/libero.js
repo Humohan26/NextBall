@@ -1,5 +1,12 @@
 // 西谷的脚下坐标、鱼跃方向和球的落点均以场地米数计。
 const held = new Set();
+// 按住的键跨阶段保留。传球和扣球仍只响应第一次按下，不依赖系统重复事件。
+const physicalKeys = new Set();
+function syncMovement() {
+  if (!guarding() || stopped) return;
+  for (const k of physicalKeys) held.add(k);
+  if (physicalKeys.size) guard.dest = null;
+}
 const guarding = () =>
   ['read', 'dig', 'counterPass', 'counterSet', 'counterHit', 'counterDig'].includes(phase);
 const targetNow = () =>

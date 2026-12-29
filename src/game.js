@@ -263,6 +263,7 @@ function announce(str, d = 0.9) {
 function phaseTo(name) {
   phase = name;
   if (!guarding()) releaseKeys();
+  else syncMovement();
   t = 0;
   ui();
 }
@@ -434,12 +435,14 @@ function canNegative() {
 function availableAttack(i) {
   return canAttack({ route: i, grade: pass, setter: setterSlot, decoy });
 }
+let decoyWorked = false;
 function fooled() {
-  return decoy && streak < 2;
+  return decoy && decoyWorked;
 }
 function fake() {
   if (phase !== 'set' || !canFake() || decoy) return;
   decoy = true;
+  decoyWorked = streak < 2;
   sound(400, 0.14, 'sine', 760);
   lastDefense = fooled() ? '黑尾被月岛的空跑牵制' : '黑尾没有跟跳，佯攻价值下降';
   rallyLog.push({ kind: 'decoy', text: lastDefense + '。', tone: fooled() ? 'good' : 'warn' });
@@ -473,13 +476,17 @@ function blockPlan(i) {
   const wing = sign * (ch === 2 ? 3.14 : 3.39);
   return [i === 0 ? wing : -2.62, follow ? sign * 2.54 : centerX(), i === 2 ? wing : 2.62];
 }
-const blockCount = (i) => blockPlan(i).filter((x) => Math.abs(x - routeX(i)) < 1.04).length;
+// 出手后只读传球时保存的拦网位置，避免历史记录更新后再算一次。
+function blockCount(i) {
+  const plan = chosen === i && blocks ? blocks : blockPlan(i);
+  return plan.filter((x) => Math.abs(x - routeX(i)) < 1.04).length;
+}
 function choose(i) {
   if (phase !== 'set' || !availableAttack(i)) return;
   chosen = i;
   quick = primed && i === 1;
   negative = i === 3;
-  primed = decoy;
+  primed = fooled();
   blocks = blockPlan(i);
   history.push(i);
   if (!blockCount(i)) stats.free++;
