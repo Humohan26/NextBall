@@ -5,7 +5,8 @@ const { chromium } = require('playwright');
 const { pathToFileURL } = require('node:url');
 
 const root = path.resolve(__dirname, '..');
-const entry = pathToFileURL(path.resolve(process.argv[2] || path.join(root, 'index.html'))).href;
+// 固定随机种子，让每次测试走同一局。
+const entry = pathToFileURL(path.resolve(process.argv[2] || path.join(root, 'index.html'))).href + '#seed=7';
 const output = path.join(root, 'test-results');
 fs.mkdirSync(output, { recursive: true });
 const screenshot = (name) => path.join(output, name + '.png');

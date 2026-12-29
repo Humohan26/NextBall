@@ -159,6 +159,44 @@ const assert = require('node:assert/strict');
     await runUntil(['set']);
     await clickKey('S');
     assert.equal(await p.evaluate(() => quick && blockCount(1) === 0), true);
+    // 佯攻后被拦回，保护成功的第二次组织不应沿用上一次佯攻。
+    await opening();
+    await p.keyboard.press('q');
+    await clickKey('D');
+    await runUntil(['aim']);
+    await aimAt('block');
+    await runUntil(['cover']);
+    await p.keyboard.press('Space');
+    await runUntil(['set']);
+    assert.ok(await p.evaluate(() => coverHit && !decoy && !fooled()));
+    await clickKey('D');
+    assert.equal(await p.evaluate(() => blockCount(2)), 2);
+    // 同一分内连续佯攻，前两次有效，第三次被识破，中断一次后恢复。
+    const decoys = await p.evaluate(() => {
+      newGame(0);
+      startPlay();
+      return [true, true, true, false, true].map((use) => {
+        phaseTo('set');
+        pass = 3;
+        decoy = false;
+        if (use) fake();
+        const result = fooled();
+        choose(2);
+        return result;
+      });
+    });
+    assert.deepEqual(decoys, [true, true, false, false, true]);
+    // 指定种子可重放，不指定时每次打开都不同。
+    const firstSeed = async (url) => {
+      const page = await b.newPage();
+      await page.goto(url);
+      const value = await page.evaluate(() => seed);
+      await page.close();
+      return value;
+    };
+    const plain = entry.split('#')[0];
+    assert.equal(await firstSeed(plain + '#seed=42'), 42);
+    assert.notEqual(await firstSeed(plain), await firstSeed(plain));
     await p.evaluate(() => {
       newGame(0);
       prefs.tempo = 3;
