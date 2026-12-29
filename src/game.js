@@ -212,6 +212,7 @@ function announce(str, d = 0.9) {
 // 所有阶段都从 t=0 开始。离开防守时清空输入，避免跑位键继续影响下一拍。
 function phaseTo(name) {
   phase = name;
+  canvas.style.cursor = phase === 'serveAim' ? 'crosshair' : 'default';
   if (!guarding()) releaseKeys();
   else syncMovement();
   t = 0;
@@ -245,6 +246,7 @@ function newGame(n) {
   updatePlayers(0.5);
 }
 function resetPlay() {
+  serve = null;
   resetGuard();
   relay = null;
   focusLevel = 0;
@@ -703,6 +705,10 @@ function tick(dt) {
     f.y += f.v * dt;
   }
   fx = fx.filter((f) => f.life > 0);
+  if (serving()) {
+    tickServe(dt);
+    return;
+  }
   switch (phase) {
     case 'aim':
       if (t >= attackClock) releaseLateBall();

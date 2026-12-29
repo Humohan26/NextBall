@@ -216,8 +216,8 @@ const net = cache(() => {
   }
 });
 const ink = '#111d31';
-function sprite(p) {
-  const [x, y, s] = proj(p.x, p.y, p.jump || 0),
+function sprite(p, project = proj) {
+  const [x, y, s] = project(p.x, p.y, p.jump || 0),
     f = s / 86,
     front = p.away,
     lib = p.lib;
@@ -421,6 +421,19 @@ function sprite(p) {
       } else {
         b = [dx - 34, neck - 7 + 32 * swing];
         e = [dx - 21, neck - 30 + 70 * swing];
+      }
+    }
+    if (pose === 'serve') {
+      const lift = p.lift, load = p.load, hit = p.swing;
+      if (d < 0) {
+        b = [-41, neck + 30 - lift * 46 + hit * 40];
+        e = [-31, neck + 30 - lift * 73 + hit * 87];
+      } else {
+        b = [40 + load * 8 - hit * 27, neck + 29 - load * 40 - hit * 13];
+        e = [28 - load * 2 - hit * 15, neck + 47 - load * 66 - hit * 35];
+        e[1] += (p.follow || 0) * 84;
+        e[0] -= (p.follow || 0) * 45;
+        b[1] += (p.follow || 0) * 48;
       }
     }
     if (p.windup && d === 1) {

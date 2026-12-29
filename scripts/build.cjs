@@ -14,6 +14,8 @@ const modules = [
   'relay',
   'counter',
   'drill',
+  'serve',
+  'serve-view',
   'controls',
   'squad',
   'portrait',

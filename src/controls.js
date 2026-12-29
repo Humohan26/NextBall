@@ -73,12 +73,18 @@ function ui() {
     case 'drillBreak':
       drillUI();
       break;
+    case 'serveAim':
+    case 'serveToss':
+    case 'serveFlight':
+      serveUI();
+      break;
     case 'ready':
       info(
         'CHAPTER  01   /   乌野高中 × 音驹高中',
         cp.name,
         '点击紫色菱形或用 WASD 跑位，见金色对勾松手。',
         btn('T', '防守专项', '6 组 · 每组 10 球', 'training') +
+          btn('R', '影山发球', '新玩法 · 视角实验', 'focus') +
           btn(' ', '进入这一分  ›', '', 'gold single'),
       );
       break;
@@ -155,7 +161,7 @@ function ui() {
         reading = phase === 'counterPass',
         back = phase === 'counterDig';
       const lead = reading
-        ? rivalsShort[r.first] + '救起 · ' + rivalsShort[r.passer] + (r.passer === 1 ? '补传' : '组织')
+        ? rivalsShort[r.first] + (r.fromServe ? passGrade(r.quality) : '救起') + ' · ' + rivalsShort[r.passer] + (r.passer === 1 ? '补传' : '组织')
         : back
           ? r.readout + ' · ' + homeShort[r.owner] + '主防'
           : r.name;
@@ -195,12 +201,14 @@ function ui() {
         finished ? '关键一分    /    乌野 × 音驹' : 'RALLY    /    第 ' + round + ' 分',
         finished ? (won ? '乌野拿下这一拍！' : '音驹拿下这一拍') : point ? '乌野得分！' : '音驹得分',
         why,
+        (serve ? btn('R', '再发一球', '保留落点和视角', 'training') : '') +
         btn(' ', finished ? '查看回合复盘' : '下一球  ›', '', 'gold single'),
       );
       break;
   }
 }
 function panel(heading, body, options) {
+  resetToss();
   releaseKeys();
   stopped = true;
   mixCrowd();
@@ -245,7 +253,7 @@ function recap() {
       route.name +
       '</strong>　' +
       (lastAttack.decoy ? '月岛佯攻已使用' : '没有使用佯攻')
-    : '本回合在接球阶段结束';
+    : serve ? '本回合从影山发球开始' : '本回合在接球阶段结束';
   const counterLine = counter?.name
     ? '<p>末次反击　<strong>' +
       counter.name +
@@ -274,9 +282,11 @@ function recap() {
       '<div class="replay"><div class="replay-title">这一拍的过程</div>' +
       timeline +
       '</div><p>' +
-      (won ? cp.end : '西谷把球捡起来。“再来一次。看清黑尾的脚。”') +
+      (serve && !lastAttack ? serve.feedback : won ? cp.end : '西谷把球捡起来。“再来一次。看清黑尾的脚。”') +
       '</p><p><strong>' +
-      (won
+      (serve && !lastAttack
+        ? serve.result === 'pass' ? '盯住对方一传，接发后立即控制西谷。' : why
+        : won
         ? cp.gain
         : !lastAttack
           ? '防守提示 · 看紫色菱形再启动，见金色对勾松手。'
@@ -285,8 +295,8 @@ function recap() {
             : '提示 · ' + route.focus + '，下一拍先改变传球方向。') +
       '</strong></p>',
     [
-      ['restart', '再打一遍这一分'],
-      ['chapters', '回到训练赛'],
+      ['restart', serve ? '再发一球' : '再打一遍这一分'],
+      [serve ? 'home' : 'chapters', '回到训练赛'],
     ],
   );
 }
@@ -326,13 +336,14 @@ function pause() {
       ['resume', '继续'],
       ['settings', '比赛设置'],
       ['restart', '重打这一分'],
-      ['chapters', '回到训练赛'],
+      [serve ? 'home' : 'chapters', '回到训练赛'],
     ],
   );
 }
 function help() {
   panel(
     '打好这一分',
+    '<p><strong>R　影山发球</strong>　移动鼠标瞄准或点击右侧小场地。V 换视角，W 换球速。按住左键或空格抛球，金圈亮起松开。也可以轻点两次。对方接起后继续控制西谷。</p>' +
     '<p><strong>01　西谷接球　WASD</strong>　W 向网前，S 后退，A / D 横移。也可点击或按住拖动我方场地。到位后松手，自动垫球。站稳更容易接到位。</p><p><strong>02　鱼跃　空格</strong>　差两个身位时沿移动方向扑出。松开方向再扑会朝来球伸手。滑地、起身时不能连续扑救。</p><p><strong>03　传球　A / S / D / F</strong>　东峰高球、月岛快攻、田中背传、日向后排负节奏。Q 让月岛佯攻。影山接球后，月岛补传两翼。</p><p><strong>04　进攻　鼠标 / W</strong>　点击落点或按 A / S / D 打左、中、右深区。W 切换轻吊。超时托球过网，设置可选不限时。第一次被拦回时按空格保护。</p><p><strong>05　防反　继续控制西谷</strong>　前排自动拦网。你守左侧深区和网前，影山、日向补中右。淡色区域是预判，虚线圈在过网后变实线。白色虚线是手臂可及范围。紫色菱形指示目标，橙色勉强、绿色可接、金色对勾表示已到位，蓝色由队友主防。拦网触手后跟着新圈，可跑过边线和底线。</p>',
     [
       ['resume', '回到球场'],
@@ -361,7 +372,7 @@ $('panel').onclick = (e) => {
   else if (key.startsWith('bio')) roster(Number(key.at(-1)));
   else if (key === 'pause') pause();
   else if (key === 'settings') settings();
-  else if (key === 'restart') newGame(ch);
+  else if (key === 'restart') serve ? beginServe(true) : newGame(ch);
   else if (key === 'next') newGame(ch + 1);
   else if (key === 'chapters') chaptersMenu();
   else if (key !== 'resume') newGame(Number(key));
@@ -376,6 +387,22 @@ function act(k) {
   if (stopped) return;
   if (k === 'G') {
     settings();
+    return;
+  }
+  if (k === 'R' && (phase === 'ready' || (serve && phase === 'result'))) {
+    beginServe(phase === 'result');
+    return;
+  }
+  if (serving()) {
+    if (k === ' ') tossServe('keyboard');
+    else if (phase === 'serveAim' && (k === 'V' || k === 'W')) {
+      if (k === 'W') serve.power = !serve.power;
+      if (k === 'V') {
+        serve.first = !serve.first;
+        serve.intro = false;
+      }
+      ui();
+    }
     return;
   }
   if (k === 'T' && phase === 'ready') {
@@ -410,7 +437,7 @@ function act(k) {
 }
 $('actions').onclick = (e) => {
   let b = e.target.closest('button');
-  if (b) act(b.dataset.key);
+  if (b && !(serving() && b.dataset.key === ' ' && e.detail)) act(b.dataset.key);
 };
 window.addEventListener('keydown', (e) => {
   const k = e.key.toUpperCase();
@@ -418,7 +445,7 @@ window.addEventListener('keydown', (e) => {
     e.ctrlKey ||
     e.altKey ||
     e.metaKey ||
-    ![' ', 'A', 'S', 'D', 'F', 'W', 'Q', 'T', 'G', 'ESCAPE'].includes(k)
+    ![' ', 'A', 'S', 'D', 'F', 'W', 'Q', 'T', 'G', 'R', 'V', 'ESCAPE'].includes(k)
   )
     return;
   e.preventDefault();
@@ -428,6 +455,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   const k = e.key.toUpperCase();
+  if (k === ' ') releaseServe('keyboard');
   physicalKeys.delete(k);
   held.delete(k);
   $('key' + k)?.classList.remove('down');
@@ -435,7 +463,7 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('blur', () => {
   physicalKeys.clear();
   releaseKeys();
-  if (!stopped && guarding()) pause();
+  if (!stopped && (guarding() || phase === 'serveToss')) pause();
 });
 function locate(e) {
   const r = canvas.getBoundingClientRect(),
@@ -445,6 +473,11 @@ function locate(e) {
 }
 function pointer(e, click) {
   if (stopped) return;
+  if (serving()) {
+    if (click && phase === 'serveToss' && serve.input === 'tap') tossServe(e.pointerId);
+    else pointServe(e, click);
+    return;
+  }
   const [x, y] = locate(e),
     legal = Math.abs(x) <= 4.5 && y >= -9 && y < 0;
   canvas.style.cursor =
@@ -470,6 +503,15 @@ function pointer(e, click) {
 canvas.addEventListener('pointermove', (e) => pointer(e, false));
 canvas.addEventListener('pointerdown', (e) => {
   if (!e.button) pointer(e, true);
+});
+$('actions').addEventListener('pointerdown', (e) => {
+  if (e.button || !serving() || e.target.closest('button')?.dataset.key !== ' ') return;
+  $('actions').setPointerCapture(e.pointerId);
+  tossServe(e.pointerId);
+});
+window.addEventListener('pointerup', (e) => releaseServe(e.pointerId));
+window.addEventListener('pointercancel', (e) => {
+  if (serve?.input === e.pointerId || serve?.mapDrag === e.pointerId) resetToss();
 });
 $('settings').onclick = settings;
 $('roster').onclick = () => roster(0);

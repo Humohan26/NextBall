@@ -78,7 +78,7 @@ function digReadout(info) {
   return rivalsShort[info.idx + 3] + action;
 }
 
-function moveDefender(p, i) {
+function moveDefender(p, i, elapsedTime = t) {
   if (phase === 'toss') {
     const { x, y, start } = backPlan[i];
     const distance = Math.hypot(x - start[0], y - start[1]);
@@ -96,14 +96,14 @@ function moveDefender(p, i) {
   if (shot.blocked || shot.result === 'net') return;
   const { from, dist, pace, reaction, arm } = shot.plans[i];
   const lead = shot.idx === i;
-  const elapsed = Math.max(0, Math.min(t, shot.duration * shot.fraction) - reaction);
+  const elapsed = Math.max(0, Math.min(elapsedTime, shot.duration * shot.fraction) - reaction);
   const stride = Math.min(elapsed * pace, lead ? Math.max(0, dist - 0.32) : dist * 0.19);
   const f = dist ? stride / dist : 0;
   p.x = lerp(from[0], shot.touch[0], f);
   p.y = lerp(from[1], shot.touch[1], f);
   p.step = Math.sin(elapsed * 24) * clamp(stride * 3);
   if (!lead || !elapsed) return;
-  const load = clamp((t / flight.d - 0.45) / 0.47);
+  const load = clamp((elapsedTime / flight.d - 0.45) / 0.47);
   const reach = clamp((dist - stride - 0.35) / arm);
   p.pose = 'dig';
   p.crouch = 0.55 + load * 0.45;

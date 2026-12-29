@@ -84,11 +84,11 @@ const zoneGap = ([x, y]) => Math.min(...team.slice(3).map((p) => Math.hypot(p.x 
 function weighted(items, weight) {
   return pickWeighted(items, weight, rand);
 }
-function startCounter() {
+function startCounter(serveQuality) {
   const first = shot.idx + 3,
     passer = first === 4 ? 1 : 4;
   // 越接近防守边缘，越难控制一传。研磨接起时由黑尾接管第二球。
-  const quality = clamp(
+  const quality = serveQuality ?? clamp(
     1 -
       (0.87 * shot.dist) / shot.saveRadius +
       (tip ? 0.07 : 0) -
@@ -100,7 +100,8 @@ function startCounter() {
     deep ? -3.45 - (0.47 - quality) * 0.9 : -1.38 - (1 - quality) * 1.2,
     2.31,
   ];
-  counter = { first, passer, quality, setter, previous: counter?.id, defense: null, contacts: [first] };
+  counter = { first, passer, quality, setter, previous: counter?.id, defense: null, contacts: [first],
+    fromServe: serveQuality !== undefined };
   lastDefense =
     rivalsShort[first] +
     (quality < 0.22 ? '极限救起' : '一传' + passGrade(quality)) +
@@ -133,9 +134,9 @@ function readCounterRoute() {
   const available = counterRoutes.filter((r) => {
     if (q < 0.22) return r.id === 'free';
     if (r.id === 'free') return false;
-    if (r.id === 'kenma') return passer === 4 && setter[1] <= -3.15;
+    if (r.id === 'kenma') return passer === 4 && setter[1] <= -3.15 && (!counter.fromServe || q >= 0.47);
     if (r.id === 'lev') return q >= 0.62 && setter[1] > -3;
-    if (r.id === 'fukunaga') return q >= 0.36 && first !== 3;
+    if (r.id === 'fukunaga') return q >= (counter.fromServe ? 0.47 : 0.36) && first !== 3;
     return true;
   });
   if (drill?.feed) return counterRoutes.find((r) => r.id === drill.feed.route);

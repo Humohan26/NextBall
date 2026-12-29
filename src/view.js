@@ -626,6 +626,7 @@ function hud() {
   }
 }
 function draw() {
+  if (serving()) return drawServe();
   c.save();
   if (shake) c.translate(Math.sin(time * 84) * shake, Math.cos(time * 73) * shake);
   c.drawImage(arena, 0, 0, W, H);
