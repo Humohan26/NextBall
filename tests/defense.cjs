@@ -45,6 +45,35 @@ const assert = require('node:assert/strict');
       draw();
     });
     const click = (name) => page.locator('[data-do="' + name + '"]').click();
+    // 提前按住 W，进入防守后应当起跑。离开防守后仍按着，不应触发传球。
+    await page.evaluate(() => {
+      startPlay();
+      phaseTo('spike');
+    });
+    await page.keyboard.down('w');
+    assert.equal(await page.evaluate(() => held.size), 0);
+    await page.evaluate(() => phaseTo('read'));
+    await page.keyboard.down('w');
+    assert.ok(await page.evaluate(() => held.has('W')));
+    await page.keyboard.up('w');
+    await page.keyboard.down('s');
+    await page.evaluate(() => {
+      pass = 3;
+      phaseTo('set');
+    });
+    await page.keyboard.down('s');
+    assert.ok(await page.evaluate(() => phase === 'set' && chosen === -1 && !held.size));
+    await page.keyboard.up('s');
+    // 暂停时改变窗口大小，球场画面应当保留。
+    await page.evaluate(() => {
+      newGame(0);
+      pause();
+    });
+    await page.setViewportSize({ width: 1100, height: 700 });
+    await page.waitForFunction(() => Math.abs($('game').getBoundingClientRect().width - 1100) < 1);
+    assert.ok(await page.evaluate(() => c.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] > 0));
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await click('resume');
     await page.locator('#settings').click();
     for (const i of [0, 1, 2]) {
       await click('opt-preset-' + i);

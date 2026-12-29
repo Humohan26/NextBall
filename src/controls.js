@@ -421,7 +421,8 @@ window.addEventListener('keydown', (e) => {
   )
     return;
   e.preventDefault();
-  if (!e.repeat) act(k);
+  // 进入防守前就按住的方向键，靠系统的自动重复补记，不必松开重按。
+  if (!e.repeat || (guarding() && 'WASD'.includes(k) && !held.has(k))) act(k);
 });
 window.addEventListener('keyup', (e) => {
   const k = e.key.toUpperCase();
