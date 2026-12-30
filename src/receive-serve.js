@@ -11,28 +11,25 @@ const serveZones = [
   ['右侧短球', 2.68, 5.15, [8, 4, 6]],
   ['右后深球', 2.48, 8.35, [7, 11, 9]],
 ];
-function beginIncomingServe() {
-  const roundAway = selection.away || (rand() < 0.53 ? 1 : 6);
-  newGame(0, 'receive', selection.home, roundAway);
-  round = chain = 1;
-  opp = guys(far, true);
+const incomingRound = (away, random) => away || (random() < 0.53 ? 1 : 6);
+function incomingOpening(random) {
   const server = awaySix.server;
-  const strong = [6, 4, 11].includes(opp[server].n);
-  const style = strong ? (rand() < 0.71 ? 1 : 0) : rand() < 0.65 ? 2 : 0;
+  const strong = [6, 4, 11].includes(awaySix.slots[server].n);
+  const style = strong ? (random() < 0.71 ? 1 : 0) : random() < 0.65 ? 2 : 0;
   const power = style === 1;
   const x = server === 3 ? -2.07 : -0.96;
-  const s = (incomingServe = {
+  return {
     server,
     style,
-    name: rivalsShort[server],
     x,
     wind: power ? 1.8 : style === 2 ? 1.47 : 1.63,
     launch: power ? -10.94 : -10.25,
     contact: power ? -8.45 : -9.04,
     height: power ? 3.06 : style === 2 ? 2.84 : 2.62,
-    owner: 3,
-    marker: null,
-  });
+  };
+}
+function placeReception(team, opp, s) {
+  const { server, x } = s;
   Object.assign(opp[server], { x, y: s.launch });
   const others = [3, 4, 5].filter((i) => i !== server);
   Object.assign(opp[others[0]], { x: -2.65, y: -5.94 });
@@ -55,6 +52,21 @@ function beginIncomingServe() {
       q.y = q.lib ? 5.68 : q.role === '二传' ? 4.25 : 6.62;
     }
   }
+}
+function beginIncomingServe() {
+  selection.mode = 'receive';
+  const roundAway = incomingRound(selection.away, rand);
+  newGame(0, 'receive', selection.home, roundAway);
+  round = chain = 1;
+  const opening = incomingOpening(rand);
+  const { server } = opening;
+  const s = (incomingServe = {
+    ...opening,
+    name: rivalsShort[server],
+    owner: 3,
+    marker: null,
+  });
+  placeReception(team, opp, s);
   pre = team[3].x;
   phaseTo('oppToss');
   updateServeFormation(0, 0);
@@ -273,6 +285,10 @@ function updateServeFormation(dt, inputDt) {
 
 // 发球阶段多留出底线和抛球的空间。接球时机位固定，第一触后平滑回正常机位。
 function receivingCamera() {
+  if (phase === 'ready') {
+    const scale = 0.824;
+    return { scale, x: W * (1 - scale) / 2, y: lerp(10, H * (1 - scale), preview.camera) };
+  }
   const opening = incomingServe && chain === 1 && !counter && !lastAttack;
   const k =
     receivingServe() || (opening && phase === 'miss')
@@ -330,6 +346,19 @@ function frameReceivingCourt() {
       (H - 124) * scale,
     );
     c.restore();
+  }
+  // 首页往近端平移时补足发球区地板。
+  const bottom = y + H * scale;
+  if (bottom < H - 0.01) {
+    c.drawImage(arena, 0, arena.height - 12, arena.width, 12, x, bottom - 1, W * scale, H - bottom + 1);
+    for (const right of [false, true]) {
+      c.save();
+      c.translate(right ? W - x : x, bottom - 1);
+      c.scale(-1, 1);
+      c.drawImage(arena, right ? arena.width - 110 : 0, arena.height - 12, 110, 12,
+        right ? -x : -0.5, 0, x + 0.5, H - bottom + 1);
+      c.restore();
+    }
   }
   c.translate(x, y);
   c.scale(scale, scale);

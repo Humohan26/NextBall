@@ -66,7 +66,7 @@ function rotation(side, round, serving) {
     setter: slots.findIndex((p) => p.role === '二传'),
   };
 }
-const selection = { home: 1, away: 0 }; // 0 表示接发开局在福永、研磨间抽取
+const selection = { home: 1, away: 0, mode: 'serve' }; // 0 表示接发开局在福永、研磨间抽取
 let homeSix, awaySix, near, far, homeShort, rivalsShort, routes, routeProfiles;
 const homeBase = [
   [-3.3, 2.25],

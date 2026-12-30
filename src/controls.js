@@ -70,7 +70,6 @@ function guardUI(title, hint) {
   );
 }
 function ui() {
-  const cp = chapters[ch];
   switch (phase) {
     case 'serviceReview':
       serviceReviewUI();
@@ -85,21 +84,7 @@ function ui() {
       serveUI();
       break;
     case 'ready':
-      info(
-        '乌野 R' + homeSix.round + '   /   ' + homeShort[1] + '前排   ·   L 切换轮次',
-        cp.name,
-        '点击紫色菱形或用 WASD 跑位，见金色对勾松手。',
-        btn('T', '防守专项', '6 组训练', 'training') +
-          btn('F', '发球专项', '3 组训练', 'training') +
-          btn(
-            'R',
-            lineups.home.players[lineups.home.order[selection.home - 1]][0] + '发球',
-            '乌野 R' + selection.home,
-            'focus',
-          ) +
-          btn('E', '乌野接发', selection.away ? '音驹 R' + selection.away : '音驹随机', 'focus') +
-          btn(' ', '关键一分  ›', '', 'gold single'),
-      );
+      openingUI();
       break;
     case 'oppToss':
     case 'oppFlight':
@@ -231,21 +216,15 @@ function ui() {
       break;
     case 'result':
       info(
-        finished ? '关键一分    /    乌野 × 音驹' : 'RALLY    /    第 ' + round + ' 分',
-        finished
-          ? won
-            ? '乌野拿下这一拍！'
-            : '音驹拿下这一拍'
-          : point
-            ? '乌野得分！'
-            : '音驹得分',
+        defenseRally ? '防守专项    /    防反实战' : '关键一分    /    乌野 × 音驹',
+        won ? '乌野拿下这一拍！' : '音驹拿下这一拍',
         why,
         (serve
           ? btn('B', '发球统计', '本次实战', 'training') +
             btn('R', '再发一球', '保留落点和视角', 'training')
           : incomingServe
             ? btn('E', '再接一球', '音驹重新发球', 'training')
-            : '') + btn(' ', finished ? '查看回合复盘' : '下一球  ›', '', 'gold single'),
+            : '') + btn(' ', '查看回合复盘', '', 'gold single'),
       );
       break;
   }
@@ -356,11 +335,19 @@ function recap() {
       '</strong></p>',
     [
       ['restart', serve ? '再发一球' : incomingServe ? '再接一球' : '再打一遍这一分'],
-      [serve || incomingServe ? 'home' : 'chapters', '回到训练赛'],
+      ...(defenseRally ? [['lessons', '换组训练']] : []),
+      ['home', '返回首页'],
     ],
   );
 }
 function pause() {
+  if (phase === 'ready') {
+    panel('预览暂停', '<p>返回首页后，按 R 由乌野发球，按 E 接音驹的发球。按 L 选择双方轮次。</p>', [
+      ['resume', '返回首页'],
+      ['settings', '比赛设置'],
+    ]);
+    return;
+  }
   if (serve?.practice) {
     panel('发球训练暂停', '<p>' + $('practiceScore').textContent + '</p>', [
       ['resume', '继续'],
@@ -396,24 +383,25 @@ function pause() {
     return;
   }
   panel(
-    '比赛暂停',
-    '<p>垃圾场决战 · 关键一分　 /　乌野高中　' +
+    defenseRally ? '防反实战暂停' : '比赛暂停',
+    '<p>' + (defenseRally ? '防守专项 · 第七组' : chapters[ch].name) + '　 /　乌野高中　' +
       us +
       ' ∶ ' +
       them +
       '　音驹高中</p><p>按 G 可直接调整操作、节奏和音驹战术。接球圈始终保留。</p>',
     [
       ['resume', '继续'],
-      ['settings', '比赛设置'],
-      ['restart', '重打这一分'],
-      [serve || incomingServe ? 'home' : 'chapters', '回到训练赛'],
+      ['settings', '设置'],
+      ['restart', defenseRally ? '重练' : '重打这一分'],
+      ...(defenseRally ? [['lessons', '换组']] : []),
+      ['home', defenseRally ? '首页' : '返回首页'],
     ],
   );
 }
 function help() {
   panel(
     '打好这一分',
-    '<p><strong>L　轮次</strong>　首页切换双方轮次。比赛中可查看当前站位。</p><p><strong>E　乌野接发</strong>　用 WASD 或鼠标移动西谷。虚圈预判，实圈接球，跳飘球过网后会变线。蓝圈由队友接，影山跑向网前。结算按 E 再接。</p>' +
+    '<p><strong>L　轮次</strong>　在首页选择发球或接发和双方轮次。比赛中可查看站位。</p><p><strong>T　防守专项</strong>　前六组各练 10 球。第七组「防反实战」从对方扣球开始，打完一分后可复盘。</p><p><strong>E　乌野接发</strong>　用 WASD 或鼠标移动西谷。虚圈预判，实圈接球，跳飘球过网后会变线。蓝圈由队友接，影山跑向网前。结算按 E 再接。</p>' +
       '<p><strong>R　乌野发球</strong>　移动鼠标瞄准或点击右侧小场地。默认第一人称，V 换低位肩后，W 切换控制跳发、强力跳发和跳飘球。跳飘球金圈提前，过网后横向飘移。按住左键或空格抛球，金圈亮起松开。也可以轻点两次。副攻发球轮由后排主攻接管防守。</p>' +
       '<p><strong>F　发球专项</strong>　主界面或实战瞄准时进入。每组 10 球，空格继续，B 查看统计。</p><p><strong>01　主控接球　WASD</strong>　W 向网前，S 后退，A / D 横移。也可点击或按住拖动我方场地。到位后松手，自动垫球。站稳更容易接到位。</p><p><strong>02　鱼跃　空格</strong>　差两个身位时沿移动方向扑出。松开方向再扑会朝来球伸手。滑地、起身时不能连续扑救。</p><p><strong>03　传球　A / S / D / F</strong>　左翼、中路、右翼、后攻。Q 让前排副攻佯攻。影山在前排时，D 改由泽村从后排进攻。日向发球的这一分，F 可打后排负节奏。</p><p><strong>04　进攻　鼠标 / W</strong>　点击落点或按 A / S / D 打左、中、右深区。W 切换轻吊。超时托球过网，设置可选不限时。第一次被拦回时按空格保护。</p><p><strong>05　防反　控制标记球员</strong>　前排自动拦网。你守左侧深区和网前，队友补中右。淡色区域是预判，虚线圈在过网后变实线。白色虚线是手臂可及范围。紫色菱形指示目标，橙色勉强、绿色可接、金色对勾表示已到位，蓝色由队友主防。拦网触手后跟着新圈，可跑过边线和底线。</p>',
     [
@@ -421,12 +409,6 @@ function help() {
       ['settings', '比赛设置'],
     ],
   );
-}
-function chaptersMenu() {
-  panel('选择训练赛', '<p>从选定章节的起始比分重新开始。通关后可解锁下一章。</p>', [
-    ...chapters.slice(0, Math.min(unlocked + 1, 3)).map((v, i) => [String(i), v.name]),
-    ['resume', '返回'],
-  ]);
 }
 $('panel').onclick = (e) => {
   let key = e.target.closest('button')?.dataset.do;
@@ -450,10 +432,7 @@ $('panel').onclick = (e) => {
   else if (key === 'pause') pause();
   else if (key === 'settings') settings();
   else if (key === 'restart')
-    serve ? beginServe(true) : incomingServe ? beginIncomingServe() : newGame(ch);
-  else if (key === 'next') newGame(ch + 1);
-  else if (key === 'chapters') chaptersMenu();
-  else if (key !== 'resume') newGame(Number(key));
+    serve ? beginServe(true) : incomingServe ? beginIncomingServe() : startDrill(defenseLesson);
 };
 function act(k) {
   wake();
@@ -502,7 +481,6 @@ function act(k) {
     if (phase === 'drillDone') drillSummary();
     else if (guarding()) dive();
     else if (phase === 'cover') protect();
-    else if (phase === 'ready' || (phase === 'result' && !finished)) startPlay();
     else if (phase === 'result') recap();
     return;
   }
@@ -537,6 +515,8 @@ window.addEventListener('keydown', (e) => {
     ![' ', 'A', 'S', 'D', 'F', 'W', 'Q', 'T', 'G', 'R', 'E', 'V', 'B', 'L', 'ESCAPE'].includes(k)
   )
     return;
+  // 允许空格激活键盘聚焦的首页按钮；空白处按空格不会跳过发球。
+  if (k === ' ' && phase === 'ready' && e.target.closest?.('button')) return;
   e.preventDefault();
   if (e.repeat) return;
   if ('WASD'.includes(k)) physicalKeys.add(k);

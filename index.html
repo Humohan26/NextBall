@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-  <title>下一球 · 单分篇 v1.3.0 · 追到最后一拍 · 乌野 × 音驹</title>
+  <title>下一球 · 单分篇 v1.3.1 · 追到最后一拍 · 乌野 × 音驹</title>
   <style>
     * {
   box-sizing: border-box;
@@ -671,21 +671,35 @@ header #settings {
 #actions .settings {
   max-width: 150px;
 }
-#actions:has([data-key='E']):has([data-key='T']) {
-  gap: 9px;
+#actions:has(.opening) button {
+  white-space: nowrap;
+  padding: 0 12px;
 }
-#actions:has([data-key='E']):has([data-key='T']) button {
-  font-size: 19px;
-  gap: 7px;
-  padding: 0 3px;
+#actions .opening {
+  position: relative;
+  flex: 1.45;
+  gap: 16px;
+  font-size: 24px;
+  background: linear-gradient(115deg, #214657, #173446);
+  border: 2px solid #549b9e;
 }
-#actions:has([data-key='E']):has([data-key='T']) small {
-  font-size: 14px;
+#actions .opening small { color: #d0f6f1; opacity: 1; }
+#actions .opening kbd { background: #0c2636; color: #76f5df; border-color: #54bea9; }
+#actions .opening.previewing { border-color: #65efd5; background: #21515c; }
+#actions .opening:hover, #actions .opening:focus-visible {
+  background: #28636b;
+  box-shadow: inset 0 -4px #60ecd2;
 }
-#actions:has([data-key='E']):has([data-key='T']) .single {
-  flex: 1.14;
+#actions:has(.opening) .training {
+  background: #16283f;
+  border-color: #40546d;
+  font-size: 18px;
+  height: 76px;
 }
-#actions:has([data-key='F'].training) button,
+#actions:has(.opening) .training:is(:hover,:focus-visible) { border-color: #76f5df; }
+.panel:has([data-do="lesson6"]) .lesson { height: 58px; }
+.lesson[data-do="lesson6"] { background: #1c414c; border-color: #58c8ba; }
+
 #actions:has([data-key='V']) button {
   padding: 0 8px;
   white-space: nowrap;
@@ -818,7 +832,7 @@ header #rotation { width: 72px; border-radius: 22px; color: #72f6e0; font-size: 
   </div>
   <script>
     'use strict';
-    const edition = '单分篇 v1.3.0';
+    const edition = '单分篇 v1.3.1';
 // ── src/rules.js ──
 // 纯规则层。球场单位为米，屏幕坐标为逻辑像素。浏览器与 Node 测试共用这份实现。
 const perspective = { originX: 720, originY: 316, width: 78, depth: 23.2, height: 70, slope: 0.033 };
@@ -977,8 +991,14 @@ function tile(l, b, r, t, fill, edge, w) {
   );
 }
 let seed = 7;
+const nextSeed = (value) => (1664525 * value + 1013904223) >>> 0;
+// 首页用种子的副本预演站位。真正开球才推进比赛随机序列。
+function previewRandom() {
+  let value = seed;
+  return () => (value = nextSeed(value)) / 4294967296;
+}
 function rand() {
-  seed = (1664525 * seed + 1013904223) >>> 0;
+  seed = nextSeed(seed);
   return seed / 4294967296;
 }
 function cache(draw) {
@@ -1806,7 +1826,7 @@ function rotation(side, round, serving) {
     setter: slots.findIndex((p) => p.role === '二传'),
   };
 }
-const selection = { home: 1, away: 0 }; // 0 表示接发开局在福永、研磨间抽取
+const selection = { home: 1, away: 0, mode: 'serve' }; // 0 表示接发开局在福永、研磨间抽取
 let homeSix, awaySix, near, far, homeShort, rivalsShort, routes, routeProfiles;
 const homeBase = [
   [-3.3, 2.25],
@@ -1936,12 +1956,7 @@ let ch = 0,
   banner = '',
   bannerTime = 0,
   time = 0,
-  flow = 0,
-  unlocked = 0;
-try {
-  unlocked = clamp(parseInt(localStorage.getItem('nextball-cleared')) || 0, 0, 3);
-  ch = Math.min(unlocked, chapters.length - 1);
-} catch {}
+  flow = 0;
 // 球场贴图用固定种子绘制，对局则每次打开都换一个。地址后加 #seed=7 再刷新可重放同一局。
 const fixedSeed = /^#seed=(\d+)$/.exec(location.hash);
 seed = fixedSeed ? Number(fixedSeed[1]) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0];
@@ -2036,8 +2051,10 @@ function score() {
   $('rival').textContent = chapters[ch].team;
   $('goal').textContent = Math.max(us, them) >= 24 ? (us === them ? '平分' : '局点') : '25 分';
 }
-function newGame(n, mode = 'rally', homeRound, awayRound) {
-  arrange(mode, homeRound, awayRound);
+function newGame(n, mode = 'home', homeRound, awayRound) {
+  defenseRally = mode === 'defense';
+  if (mode === 'home') preparePreview(selection.mode);
+  else arrange(mode, homeRound, awayRound);
   stopDrill();
   stopped = false;
   ch = n;
@@ -2055,8 +2072,10 @@ function newGame(n, mode = 'rally', homeRound, awayRound) {
   finished = false;
   score();
   resetPlay();
-  phaseTo('ready');
-  updatePlayers(0.5);
+  if (mode === 'home') {
+    phaseTo('ready');
+    updatePreview(0, true);
+  }
 }
 function resetPlay() {
   incomingServe = null;
@@ -2690,6 +2709,7 @@ function updatePlayers(dt, inputDt = dt) {
     p.pose = '';
     p.swing = 0;
   }
+  if (phase === 'ready') return updatePreview(dt);
   if (receivingServe()) {
     updateServeFormation(dt, inputDt);
     return;
@@ -2708,8 +2728,8 @@ function updatePlayers(dt, inputDt = dt) {
       q = team[i];
     if (i < 3) {
       let startX = i === 1 ? centerX() || 0 : far[i][0];
-      if (['read', 'ready', 'dig'].includes(phase) && spiker === i) {
-        move(p, phase === 'ready' ? -2.64 : attackX, -1.28);
+      if (['read', 'dig'].includes(phase) && spiker === i) {
+        move(p, attackX, -1.28);
         p.jump =
           phase === 'dig'
             ? clamp(1 - t * 3) * 0.93
@@ -2747,7 +2767,7 @@ function updatePlayers(dt, inputDt = dt) {
         approach(q);
       } else {
         // 中路接应时稍向左拉开，让玩家能看到网对面的中拦。
-        const spread = i === 1 && !decoy && ['ready', 'receive', 'set'].includes(phase);
+        const spread = i === 1 && !decoy && ['receive', 'set'].includes(phase);
         move(
           q,
           spread ? -0.84 : near[i][0],
@@ -3887,7 +3907,8 @@ function updateCounterPlayers(dt, u) {
 
 // ── src/drill.js ──
 // 前三组固定喂球，第四、五组随机反击与软拦网，第六组固定触手位置。全部由西谷接第一球。
-let drill = null;
+// 第七组只打一分，使用整分的计分和复盘，避免十球训练截断第二触。
+let drill = null, defenseRally = false;
 const lessons = [
   ['基础移动', '朝紫色菱形跑，出现金色对勾时松手。'],
   ['前后判断', '看引臂和收腕，分清深球与短球。'],
@@ -3895,7 +3916,9 @@ const lessons = [
   ['音驹反击', '读研磨的手，提防吊短、打深和触手变线。'],
   ['原速实战', '保留接球圈和当前操作设置，全程原速。'],
   ['场外接力', '拦网触手后追新圈，站稳或扑救，看谁补传。'],
+  ['防反实战', '从音驹扣球开始，接起后组织进攻，打完一分。'],
 ];
+const defenseLesson = 6;
 function drillMenu() {
   const rows = lessons
     .map(
@@ -3913,8 +3936,8 @@ function drillMenu() {
     .join('');
   panel(
     '西谷夕 · 防守专项',
-    '<p>每组 10 球，全部由你接。前排触手后，跟着新圈追球。</p><div class="lessons">' + rows + '</div>',
-    [['resume', drill ? '返回本组' : '返回球场']],
+    '<p>前六组每组 10 球，由西谷主防。第七组沿用所选轮次，练完整一分。</p><div class="lessons">' + rows + '</div>',
+    [['resume', drill || defenseRally ? '返回本组' : '返回球场']],
   );
 }
 function stopDrill() {
@@ -3924,6 +3947,11 @@ function stopDrill() {
 }
 function startDrill(kind) {
   wake();
+  if (kind === defenseLesson) {
+    newGame(0, 'defense');
+    startPlay();
+    return;
+  }
   newGame(0, 'drill', 1, 1);
   drill = { kind, no: 0, results: [], saved: 0, perfect: 0, dives: 0 };
   document.querySelector('.score').hidden = true;
@@ -4415,29 +4443,14 @@ function floatOffset(f, path = serve) {
 const serveMap = { x: 1198, y: 177, side: 198 };
 const smoothServe = (u) => clamp(u) ** 2 * (3 - 2 * clamp(u));
 
-function beginServe(retry = false, practice = null) {
-  const old = retry && serve;
-  newGame(0, 'serve', practice ? 1 : selection.home, practice ? 1 : selection.away || 1);
-  round = 1;
-  // 清掉首页山本的起跳姿势，恢复六人的正常接发站位。
-  opp = guys(far, true);
+function placeService(team, opp, random) {
   opp[0].x = -2.08;
   opp[1].x = 0.52;
   opp[2].x = 2.18;
-  serve = {
-    target: old ? [...old.target] : [1.56, -6.35],
-    first: old?.first ?? true,
-    power: old?.power ?? false,
-    float: old?.float ?? false,
-    practice,
-    camera: old && !old.first ? 1 : 0,
-    input: null,
-    release: null,
-  };
   // 接发三角在抛球前就确定，鼠标瞄准不会牵动对手。
   for (let i = 3; i < 6; i++) {
-    opp[i].x = (i - 4) * 3.01 + (rand() - 0.5) * 0.74;
-    opp[i].y = -(i === 4 ? 6.03 : 4.82) - rand() * 1.34;
+    opp[i].x = (i - 4) * 3.01 + (random() - 0.5) * 0.74;
+    opp[i].y = -(i === 4 ? 6.03 : 4.82) - random() * 1.34;
     opp[i].crouch = 0.78;
     // 后排站得越深，同侧前排越往后帮接短球。
     opp[i - 3].y += 0.32 * (opp[i].y + (i === 4 ? 6.7 : 5.49));
@@ -4451,6 +4464,24 @@ function beginServe(retry = false, practice = null) {
   Object.assign(team[5], { x: 1.7, y: 6.65 });
   Object.assign(team[homeSix.server], { x: -0.65, y: 11.9 });
   team[1].x = -0.72;
+}
+
+function beginServe(retry = false, practice = null) {
+  const old = retry && serve;
+  if (!practice) selection.mode = 'serve';
+  newGame(0, 'serve', practice ? 1 : selection.home, practice ? 1 : selection.away || 1);
+  round = 1;
+  serve = {
+    target: old ? [...old.target] : [1.56, -6.35],
+    first: old?.first ?? true,
+    power: old?.power ?? false,
+    float: old?.float ?? false,
+    practice,
+    camera: old && !old.first ? 1 : 0,
+    input: null,
+    release: null,
+  };
+  placeService(team, opp, rand);
   ball = [-0.9, 11.66, 1.12];
   if (practice) prepareServiceTask(practice, old);
   phaseTo('serveAim');
@@ -5515,28 +5546,25 @@ const serveZones = [
   ['右侧短球', 2.68, 5.15, [8, 4, 6]],
   ['右后深球', 2.48, 8.35, [7, 11, 9]],
 ];
-function beginIncomingServe() {
-  const roundAway = selection.away || (rand() < 0.53 ? 1 : 6);
-  newGame(0, 'receive', selection.home, roundAway);
-  round = chain = 1;
-  opp = guys(far, true);
+const incomingRound = (away, random) => away || (random() < 0.53 ? 1 : 6);
+function incomingOpening(random) {
   const server = awaySix.server;
-  const strong = [6, 4, 11].includes(opp[server].n);
-  const style = strong ? (rand() < 0.71 ? 1 : 0) : rand() < 0.65 ? 2 : 0;
+  const strong = [6, 4, 11].includes(awaySix.slots[server].n);
+  const style = strong ? (random() < 0.71 ? 1 : 0) : random() < 0.65 ? 2 : 0;
   const power = style === 1;
   const x = server === 3 ? -2.07 : -0.96;
-  const s = (incomingServe = {
+  return {
     server,
     style,
-    name: rivalsShort[server],
     x,
     wind: power ? 1.8 : style === 2 ? 1.47 : 1.63,
     launch: power ? -10.94 : -10.25,
     contact: power ? -8.45 : -9.04,
     height: power ? 3.06 : style === 2 ? 2.84 : 2.62,
-    owner: 3,
-    marker: null,
-  });
+  };
+}
+function placeReception(team, opp, s) {
+  const { server, x } = s;
   Object.assign(opp[server], { x, y: s.launch });
   const others = [3, 4, 5].filter((i) => i !== server);
   Object.assign(opp[others[0]], { x: -2.65, y: -5.94 });
@@ -5559,6 +5587,21 @@ function beginIncomingServe() {
       q.y = q.lib ? 5.68 : q.role === '二传' ? 4.25 : 6.62;
     }
   }
+}
+function beginIncomingServe() {
+  selection.mode = 'receive';
+  const roundAway = incomingRound(selection.away, rand);
+  newGame(0, 'receive', selection.home, roundAway);
+  round = chain = 1;
+  const opening = incomingOpening(rand);
+  const { server } = opening;
+  const s = (incomingServe = {
+    ...opening,
+    name: rivalsShort[server],
+    owner: 3,
+    marker: null,
+  });
+  placeReception(team, opp, s);
   pre = team[3].x;
   phaseTo('oppToss');
   updateServeFormation(0, 0);
@@ -5777,6 +5820,10 @@ function updateServeFormation(dt, inputDt) {
 
 // 发球阶段多留出底线和抛球的空间。接球时机位固定，第一触后平滑回正常机位。
 function receivingCamera() {
+  if (phase === 'ready') {
+    const scale = 0.824;
+    return { scale, x: W * (1 - scale) / 2, y: lerp(10, H * (1 - scale), preview.camera) };
+  }
   const opening = incomingServe && chain === 1 && !counter && !lastAttack;
   const k =
     receivingServe() || (opening && phase === 'miss')
@@ -5835,6 +5882,19 @@ function frameReceivingCourt() {
     );
     c.restore();
   }
+  // 首页往近端平移时补足发球区地板。
+  const bottom = y + H * scale;
+  if (bottom < H - 0.01) {
+    c.drawImage(arena, 0, arena.height - 12, arena.width, 12, x, bottom - 1, W * scale, H - bottom + 1);
+    for (const right of [false, true]) {
+      c.save();
+      c.translate(right ? W - x : x, bottom - 1);
+      c.scale(-1, 1);
+      c.drawImage(arena, right ? arena.width - 110 : 0, arena.height - 12, 110, 12,
+        right ? -x : -0.5, 0, x + 0.5, H - bottom + 1);
+      c.restore();
+    }
+  }
   c.translate(x, y);
   c.scale(scale, scale);
 }
@@ -5885,16 +5945,98 @@ function receivingHud() {
     );
 }
 
+// ── src/opening.js ──
+// 预览与实战使用同一套排阵和随机序列，只有实战会消耗随机数。
+let preview;
+function preparePreview(mode) {
+  const random = previewRandom();
+  const receiving = mode === 'receive';
+  const away = receiving ? incomingRound(selection.away, random) : selection.away || 1;
+  arrange(mode, selection.home, away);
+  const home = guys(near, false), rivals = guys(far, true);
+  if (receiving) placeReception(home, rivals, incomingOpening(random));
+  else placeService(home, rivals, random);
+  preview = { mode, home, rivals, camera: receiving ? 1 : 0 };
+}
+function changePreview(mode) {
+  if (phase !== 'ready' || stopped || mode === preview.mode) return;
+  const camera = preview.camera;
+  preparePreview(mode);
+  preview.camera = camera;
+  // 保留同一球员的起点。换人时从场边跑入，避免交换球衣号。
+  const from = (old, targets) => targets.map((target) => {
+    const start = old.find((p) => p.n === target.n);
+    return { ...target, x: start?.x ?? -5.1, y: start?.y ?? (target.away ? -6 : 6) };
+  });
+  team = from(team, preview.home);
+  opp = from(opp, preview.rivals);
+  setterSlot = homeSix.setter;
+  updatePreview(0);
+  previewCaption();
+}
+function updatePreview(dt, instant = false) {
+  const receiving = preview.mode === 'receive';
+  const amount = instant ? 1 : 1 - Math.exp(-dt * 8);
+  preview.camera = lerp(preview.camera, receiving ? 1 : 0, amount);
+  function shift(p, to) {
+    const settled = instant || Math.hypot(p.x - to.x, p.y - to.y) < 0.005;
+    p.x = settled ? to.x : lerp(p.x, to.x, amount);
+    p.y = settled ? to.y : lerp(p.y, to.y, amount);
+    const running = Math.hypot(p.x - to.x, p.y - to.y) > 0.06;
+    p.step = running ? Math.sin(time * 20) : 0;
+    p.lean = clamp((to.x - p.x) * 0.3, -0.6, 0.6);
+    p.crouch = (p.away === receiving ? 0.26 : p.front ? 0.4 : 0.72)
+      + 0.045 * Math.sin(time * 3 + p.n);
+  }
+  team.forEach((p, i) => shift(p, preview.home[i]));
+  opp.forEach((p, i) => shift(p, preview.rivals[i]));
+  const server = receiving ? opp[awaySix.server] : team[homeSix.server];
+  Object.assign(server, { pose: 'serve', lift: 0, load: 0, crouch: 0.08 });
+  ball = receiving
+    ? [server.x - 0.36, server.y, 1.24]
+    : [server.x - 0.53, server.y - 0.24, 1.12];
+}
+function previewCaption() {
+  const receiving = preview.mode === 'receive';
+  $('step').textContent = '乌野 R' + homeSix.round + '  /  ' + homeShort[1] + '前排  ·  ' + homeShort[3] + '主防';
+  $('hint').textContent = '悬停预览阵型，点击开球。按 L 调整双方轮次。';
+  for (const b of $('actions').querySelectorAll('.opening'))
+    b.classList.toggle('previewing', b.dataset.key === (receiving ? 'E' : 'R'));
+}
+function openingUI() {
+  const servingSix = rotation('home', selection.home, true);
+  const awayRound = incomingRound(selection.away, previewRandom());
+  const receiver = rotation('home', selection.home, false).slots[3];
+  const awayServer = rotation('away', awayRound, true).positions[0];
+  info(
+    '', chapters[ch].name, '',
+    btn('R', '乌野发球', servingSix.positions[0].short + '发球 · ' + servingSix.slots[3].short + '主防', 'opening') +
+      btn('E', '乌野接发', awayServer.short + '发球 · ' + receiver.short + '主防', 'opening') +
+      btn('T', '防守专项', '7 组训练', 'training') +
+      btn('F', '发球专项', '3 组训练', 'training'),
+  );
+  previewCaption();
+}
+for (const event of ['pointerover', 'focusin']) {
+  $('actions').addEventListener(event, (e) => {
+    const key = e.target.closest('.opening')?.dataset.key;
+    if (key) changePreview(key === 'R' ? 'serve' : 'receive');
+  });
+}
+
 // ── src/rotation-panel.js ──
 // 只在首页提交新阵容，比赛中只读，不重置回合、发球瞄准或随机种子。
 let rotationDraft;
-const openingModes = { rally: '关键一分', serve: '乌野发球', receive: '乌野接发' };
+const openingModes = { serve: '乌野发球', receive: '乌野接发' };
 function rotationPanel(draft) {
   const edit = phase === 'ready';
-  rotationDraft = draft || { ...selection, mode: 'rally' };
+  rotationDraft = draft || { ...selection, mode: preview.mode };
   const d = rotationDraft;
   const home = edit ? rotation('home', d.home, d.mode === 'serve') : homeSix;
-  const away = edit ? rotation('away', d.away || 1, d.mode === 'receive') : awaySix;
+  const receiving = d.mode === 'receive';
+  const away = edit
+    ? rotation('away', receiving ? incomingRound(d.away, previewRandom()) : d.away || 1, receiving)
+    : awaySix;
   function option(key, text, picked) {
     return '<button data-do="rot-' + key + '" aria-pressed="' + picked + '">' + text + '</button>';
   }
@@ -5939,7 +6081,7 @@ function rotationPanel(draft) {
       '<section class="rot-card"><div class="rot-head"><strong>' +
       label +
       '　' +
-      (random ? '随机 · 预览 R1' : 'R' + s.round) +
+      (random ? '自动 · 本球 R' : 'R') + s.round +
       '</strong>' +
       (edit && !ours ? option('away-0', '自动', d.away === 0) : '') +
       '</div>' +
@@ -5983,7 +6125,7 @@ function rotationPanel(draft) {
       tip +
       '</div><div class="rot-note">' +
       (edit
-        ? '轮次下方是该轮发球人。音驹自动档在接发模式随机选福永或研磨，其余开局用 R1。'
+        ? '轮次下方是该轮发球人。音驹自动档发球时随机选福永或研磨，接发时用 R1。'
         : '当前回合锁定阵容。回到首页后按 L 可选其他轮次。') +
       '</div></div>',
     edit
@@ -6000,13 +6142,11 @@ function rotationAction(key) {
   const [, field, value] = key.split('-');
   const d = rotationDraft;
   if (field === 'start' || field === 'apply') {
-    selection.home = d.home;
-    selection.away = d.away;
+    Object.assign(selection, d);
     closePanel();
     if (field === 'start' && d.mode === 'serve') return beginServe();
     if (field === 'start' && d.mode === 'receive') return beginIncomingServe();
     newGame(0);
-    if (field === 'start') startPlay();
     return;
   }
   d[field] = field === 'mode' ? value : Number(value);
@@ -6086,7 +6226,6 @@ function guardUI(title, hint) {
   );
 }
 function ui() {
-  const cp = chapters[ch];
   switch (phase) {
     case 'serviceReview':
       serviceReviewUI();
@@ -6101,21 +6240,7 @@ function ui() {
       serveUI();
       break;
     case 'ready':
-      info(
-        '乌野 R' + homeSix.round + '   /   ' + homeShort[1] + '前排   ·   L 切换轮次',
-        cp.name,
-        '点击紫色菱形或用 WASD 跑位，见金色对勾松手。',
-        btn('T', '防守专项', '6 组训练', 'training') +
-          btn('F', '发球专项', '3 组训练', 'training') +
-          btn(
-            'R',
-            lineups.home.players[lineups.home.order[selection.home - 1]][0] + '发球',
-            '乌野 R' + selection.home,
-            'focus',
-          ) +
-          btn('E', '乌野接发', selection.away ? '音驹 R' + selection.away : '音驹随机', 'focus') +
-          btn(' ', '关键一分  ›', '', 'gold single'),
-      );
+      openingUI();
       break;
     case 'oppToss':
     case 'oppFlight':
@@ -6247,21 +6372,15 @@ function ui() {
       break;
     case 'result':
       info(
-        finished ? '关键一分    /    乌野 × 音驹' : 'RALLY    /    第 ' + round + ' 分',
-        finished
-          ? won
-            ? '乌野拿下这一拍！'
-            : '音驹拿下这一拍'
-          : point
-            ? '乌野得分！'
-            : '音驹得分',
+        defenseRally ? '防守专项    /    防反实战' : '关键一分    /    乌野 × 音驹',
+        won ? '乌野拿下这一拍！' : '音驹拿下这一拍',
         why,
         (serve
           ? btn('B', '发球统计', '本次实战', 'training') +
             btn('R', '再发一球', '保留落点和视角', 'training')
           : incomingServe
             ? btn('E', '再接一球', '音驹重新发球', 'training')
-            : '') + btn(' ', finished ? '查看回合复盘' : '下一球  ›', '', 'gold single'),
+            : '') + btn(' ', '查看回合复盘', '', 'gold single'),
       );
       break;
   }
@@ -6372,11 +6491,19 @@ function recap() {
       '</strong></p>',
     [
       ['restart', serve ? '再发一球' : incomingServe ? '再接一球' : '再打一遍这一分'],
-      [serve || incomingServe ? 'home' : 'chapters', '回到训练赛'],
+      ...(defenseRally ? [['lessons', '换组训练']] : []),
+      ['home', '返回首页'],
     ],
   );
 }
 function pause() {
+  if (phase === 'ready') {
+    panel('预览暂停', '<p>返回首页后，按 R 由乌野发球，按 E 接音驹的发球。按 L 选择双方轮次。</p>', [
+      ['resume', '返回首页'],
+      ['settings', '比赛设置'],
+    ]);
+    return;
+  }
   if (serve?.practice) {
     panel('发球训练暂停', '<p>' + $('practiceScore').textContent + '</p>', [
       ['resume', '继续'],
@@ -6412,24 +6539,25 @@ function pause() {
     return;
   }
   panel(
-    '比赛暂停',
-    '<p>垃圾场决战 · 关键一分　 /　乌野高中　' +
+    defenseRally ? '防反实战暂停' : '比赛暂停',
+    '<p>' + (defenseRally ? '防守专项 · 第七组' : chapters[ch].name) + '　 /　乌野高中　' +
       us +
       ' ∶ ' +
       them +
       '　音驹高中</p><p>按 G 可直接调整操作、节奏和音驹战术。接球圈始终保留。</p>',
     [
       ['resume', '继续'],
-      ['settings', '比赛设置'],
-      ['restart', '重打这一分'],
-      [serve || incomingServe ? 'home' : 'chapters', '回到训练赛'],
+      ['settings', '设置'],
+      ['restart', defenseRally ? '重练' : '重打这一分'],
+      ...(defenseRally ? [['lessons', '换组']] : []),
+      ['home', defenseRally ? '首页' : '返回首页'],
     ],
   );
 }
 function help() {
   panel(
     '打好这一分',
-    '<p><strong>L　轮次</strong>　首页切换双方轮次。比赛中可查看当前站位。</p><p><strong>E　乌野接发</strong>　用 WASD 或鼠标移动西谷。虚圈预判，实圈接球，跳飘球过网后会变线。蓝圈由队友接，影山跑向网前。结算按 E 再接。</p>' +
+    '<p><strong>L　轮次</strong>　在首页选择发球或接发和双方轮次。比赛中可查看站位。</p><p><strong>T　防守专项</strong>　前六组各练 10 球。第七组「防反实战」从对方扣球开始，打完一分后可复盘。</p><p><strong>E　乌野接发</strong>　用 WASD 或鼠标移动西谷。虚圈预判，实圈接球，跳飘球过网后会变线。蓝圈由队友接，影山跑向网前。结算按 E 再接。</p>' +
       '<p><strong>R　乌野发球</strong>　移动鼠标瞄准或点击右侧小场地。默认第一人称，V 换低位肩后，W 切换控制跳发、强力跳发和跳飘球。跳飘球金圈提前，过网后横向飘移。按住左键或空格抛球，金圈亮起松开。也可以轻点两次。副攻发球轮由后排主攻接管防守。</p>' +
       '<p><strong>F　发球专项</strong>　主界面或实战瞄准时进入。每组 10 球，空格继续，B 查看统计。</p><p><strong>01　主控接球　WASD</strong>　W 向网前，S 后退，A / D 横移。也可点击或按住拖动我方场地。到位后松手，自动垫球。站稳更容易接到位。</p><p><strong>02　鱼跃　空格</strong>　差两个身位时沿移动方向扑出。松开方向再扑会朝来球伸手。滑地、起身时不能连续扑救。</p><p><strong>03　传球　A / S / D / F</strong>　左翼、中路、右翼、后攻。Q 让前排副攻佯攻。影山在前排时，D 改由泽村从后排进攻。日向发球的这一分，F 可打后排负节奏。</p><p><strong>04　进攻　鼠标 / W</strong>　点击落点或按 A / S / D 打左、中、右深区。W 切换轻吊。超时托球过网，设置可选不限时。第一次被拦回时按空格保护。</p><p><strong>05　防反　控制标记球员</strong>　前排自动拦网。你守左侧深区和网前，队友补中右。淡色区域是预判，虚线圈在过网后变实线。白色虚线是手臂可及范围。紫色菱形指示目标，橙色勉强、绿色可接、金色对勾表示已到位，蓝色由队友主防。拦网触手后跟着新圈，可跑过边线和底线。</p>',
     [
@@ -6437,12 +6565,6 @@ function help() {
       ['settings', '比赛设置'],
     ],
   );
-}
-function chaptersMenu() {
-  panel('选择训练赛', '<p>从选定章节的起始比分重新开始。通关后可解锁下一章。</p>', [
-    ...chapters.slice(0, Math.min(unlocked + 1, 3)).map((v, i) => [String(i), v.name]),
-    ['resume', '返回'],
-  ]);
 }
 $('panel').onclick = (e) => {
   let key = e.target.closest('button')?.dataset.do;
@@ -6466,10 +6588,7 @@ $('panel').onclick = (e) => {
   else if (key === 'pause') pause();
   else if (key === 'settings') settings();
   else if (key === 'restart')
-    serve ? beginServe(true) : incomingServe ? beginIncomingServe() : newGame(ch);
-  else if (key === 'next') newGame(ch + 1);
-  else if (key === 'chapters') chaptersMenu();
-  else if (key !== 'resume') newGame(Number(key));
+    serve ? beginServe(true) : incomingServe ? beginIncomingServe() : startDrill(defenseLesson);
 };
 function act(k) {
   wake();
@@ -6518,7 +6637,6 @@ function act(k) {
     if (phase === 'drillDone') drillSummary();
     else if (guarding()) dive();
     else if (phase === 'cover') protect();
-    else if (phase === 'ready' || (phase === 'result' && !finished)) startPlay();
     else if (phase === 'result') recap();
     return;
   }
@@ -6553,6 +6671,8 @@ window.addEventListener('keydown', (e) => {
     ![' ', 'A', 'S', 'D', 'F', 'W', 'Q', 'T', 'G', 'R', 'E', 'V', 'B', 'L', 'ESCAPE'].includes(k)
   )
     return;
+  // 允许空格激活键盘聚焦的首页按钮；空白处按空格不会跳过发球。
+  if (k === ' ' && phase === 'ready' && e.target.closest?.('button')) return;
   e.preventDefault();
   if (e.repeat) return;
   if ('WASD'.includes(k)) physicalKeys.add(k);
@@ -7364,14 +7484,14 @@ function hud() {
     serviceProgress();
     return;
   }
-  const cp = chapters[ch];
   box(28, 23, 245, 86, '#0a172ee8', 13);
   box(28, 38, 5, 55, mint, 2);
   txt(edition + '  /  下一球', 48, 49, 17, mint, 'left');
   txt(
     drill
       ? '训练   ·   ' + lessons[drill.kind][0]
-      : '乌野 R' + homeSix.round + '   ·   音驹 R' + awaySix.round,
+      : defenseRally ? '训练   ·   防反实战'
+        : '乌野 R' + homeSix.round + '   ·   音驹 R' + awaySix.round,
     48,
     82,
     18,
@@ -7379,7 +7499,13 @@ function hud() {
     'left',
   );
   if (drill) drillHud();
-  else {
+  else if (phase === 'ready') {
+    const receiving = preview.mode === 'receive';
+    const server = receiving ? awaySix.positions[0] : homeSix.positions[0];
+    box(1171, 23, 241, 86, '#0a172ee8', 13);
+    txt('阵型预览   /   ' + openingModes[preview.mode], 1193, 49, 17, mint, 'left');
+    txt(server.n + ' 号 ' + server.name + ' 发球', 1193, 82, 19, '#fff', 'left');
+  } else {
     box(1171, 23, 241, 86, '#0a172ee8', 13);
     txt('本回合', 1193, 49, 17, mint, 'left');
     txt('攻防  ' + Math.max(1, chain) + '  轮', 1391, 49, 17, '#fff', 'right');
@@ -7404,7 +7530,9 @@ function hud() {
       );
       txt(names[i], x, y + 26, 17, '#dce9ff', 'left');
     }
-    tag(...proj(team[3].x, team[3].y + 0.85).slice(0, 2), '你 · ' + homeShort[3]);
+    const camera = receivingCamera();
+    const [x, y] = proj(team[3].x, team[3].y);
+    tag(camera.x + x * camera.scale, camera.y + y * camera.scale + 33, '主防 · ' + homeShort[3]);
     box(1142, 210, 266, 191, '#0b182edb', 16);
     txt(
       '音驹  R' + awaySix.round + '   /   ' + rivalsShort[1] + '前排',
@@ -7414,9 +7542,9 @@ function hud() {
       mint,
       'left',
     );
-    txt('关键一分', 1166, 289, 32, '#fff', 'left');
+    txt(homeShort[1] + ' · 前排副攻', 1166, 289, 26, '#fff', 'left');
     txt(
-      'S ' + homeShort[1] + '快攻   F ' + homeShort[5] + '后攻',
+      'S ' + (isTempo(1) ? '负节奏' : '快攻') + '   F ' + homeShort[5] + (isTempo(3) ? '负节奏' : '后攻'),
       1168,
       334,
       18,
@@ -7593,7 +7721,7 @@ function hud() {
       col,
     );
     txt(
-      finished ? 'POINT   /   关键一分' : point ? 'POINT   /   乌野高中' : 'POINT   /   ' + cp.team,
+      defenseRally ? '训练   /   防反实战' : 'POINT   /   关键一分',
       0,
       -30,
       21,
@@ -7606,7 +7734,7 @@ function hud() {
 function draw() {
   if (serving()) return drawServe();
   c.save();
-  if (incomingServe) frameReceivingCourt();
+  if (incomingServe || phase === 'ready') frameReceivingCourt();
   if (shake) c.translate(Math.sin(time * 84) * shake, Math.cos(time * 73) * shake);
   c.drawImage(arena, 0, 0, W, H);
   if (focusLevel > 0.01) {

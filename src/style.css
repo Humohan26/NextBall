@@ -665,21 +665,35 @@ header #settings {
 #actions .settings {
   max-width: 150px;
 }
-#actions:has([data-key='E']):has([data-key='T']) {
-  gap: 9px;
+#actions:has(.opening) button {
+  white-space: nowrap;
+  padding: 0 12px;
 }
-#actions:has([data-key='E']):has([data-key='T']) button {
-  font-size: 19px;
-  gap: 7px;
-  padding: 0 3px;
+#actions .opening {
+  position: relative;
+  flex: 1.45;
+  gap: 16px;
+  font-size: 24px;
+  background: linear-gradient(115deg, #214657, #173446);
+  border: 2px solid #549b9e;
 }
-#actions:has([data-key='E']):has([data-key='T']) small {
-  font-size: 14px;
+#actions .opening small { color: #d0f6f1; opacity: 1; }
+#actions .opening kbd { background: #0c2636; color: #76f5df; border-color: #54bea9; }
+#actions .opening.previewing { border-color: #65efd5; background: #21515c; }
+#actions .opening:hover, #actions .opening:focus-visible {
+  background: #28636b;
+  box-shadow: inset 0 -4px #60ecd2;
 }
-#actions:has([data-key='E']):has([data-key='T']) .single {
-  flex: 1.14;
+#actions:has(.opening) .training {
+  background: #16283f;
+  border-color: #40546d;
+  font-size: 18px;
+  height: 76px;
 }
-#actions:has([data-key='F'].training) button,
+#actions:has(.opening) .training:is(:hover,:focus-visible) { border-color: #76f5df; }
+.panel:has([data-do="lesson6"]) .lesson { height: 58px; }
+.lesson[data-do="lesson6"] { background: #1c414c; border-color: #58c8ba; }
+
 #actions:has([data-key='V']) button {
   padding: 0 8px;
   white-space: nowrap;

@@ -173,6 +173,9 @@ const { launch, entry, screenshot } = require('../scripts/check-entry.cjs');
     await key('Escape');
     await action('home');
     await key('Space');
+    assert.equal(await step(1), 'ready');
+    await key('t');
+    await action('lesson6');
     assert.equal(await step(1), 'read');
     const data = await p.evaluate(() => {
       on = false;

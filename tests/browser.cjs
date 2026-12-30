@@ -53,7 +53,9 @@ const assert = require('node:assert/strict');
     await p.locator('#roster').click();
     await p.locator('[data-do=bio5]').click();
     await p.keyboard.press('Escape');
-    await p.locator('#actions button.gold').click();
+    await p.locator('[data-key=T]').click();
+    await snap('defense-menu');
+    await p.locator('[data-do=lesson6]').click();
     await wait('dig');
     const clickXY = async (x, y) => {
       const [u, v] = await p.evaluate(
@@ -91,7 +93,8 @@ const assert = require('node:assert/strict');
     await p.keyboard.press('Escape');
     await p.keyboard.press('Space');
     await p.locator('[data-do=restart]').click();
-    await wait('ready');
+    await wait('read');
+    assert.ok(await p.evaluate(() => defenseRally && us === 24 && them === 24));
     // 固定动画时钟，让真实按键和鼠标输入落在可重复的时间点。
     await p.addInitScript(() => {
       window.requestAnimationFrame = () => 0;
@@ -120,7 +123,8 @@ const assert = require('node:assert/strict');
         newGame(0);
         draw();
       });
-      await clickKey(' ');
+      await clickKey('T');
+      await p.locator('[data-do=lesson6]').click();
       await p.keyboard.down('w');
       await advance(23);
       await p.keyboard.up('w');
@@ -533,7 +537,7 @@ const assert = require('node:assert/strict');
       await p.evaluate(() => document.querySelectorAll('.replay-item').length === rallyLog.length),
       true,
     );
-    await p.locator('[data-do=restart]').click();
+    await p.locator('[data-do=home]').click();
     assert.ok(await p.evaluate(() => phase === 'ready' && counter === null && !rallyLog.length));
     await rally(stats.samples.chase);
     await runUntil(['counterPass'], 0.82);

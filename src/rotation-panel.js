@@ -1,12 +1,15 @@
 // 只在首页提交新阵容，比赛中只读，不重置回合、发球瞄准或随机种子。
 let rotationDraft;
-const openingModes = { rally: '关键一分', serve: '乌野发球', receive: '乌野接发' };
+const openingModes = { serve: '乌野发球', receive: '乌野接发' };
 function rotationPanel(draft) {
   const edit = phase === 'ready';
-  rotationDraft = draft || { ...selection, mode: 'rally' };
+  rotationDraft = draft || { ...selection, mode: preview.mode };
   const d = rotationDraft;
   const home = edit ? rotation('home', d.home, d.mode === 'serve') : homeSix;
-  const away = edit ? rotation('away', d.away || 1, d.mode === 'receive') : awaySix;
+  const receiving = d.mode === 'receive';
+  const away = edit
+    ? rotation('away', receiving ? incomingRound(d.away, previewRandom()) : d.away || 1, receiving)
+    : awaySix;
   function option(key, text, picked) {
     return '<button data-do="rot-' + key + '" aria-pressed="' + picked + '">' + text + '</button>';
   }
@@ -51,7 +54,7 @@ function rotationPanel(draft) {
       '<section class="rot-card"><div class="rot-head"><strong>' +
       label +
       '　' +
-      (random ? '随机 · 预览 R1' : 'R' + s.round) +
+      (random ? '自动 · 本球 R' : 'R') + s.round +
       '</strong>' +
       (edit && !ours ? option('away-0', '自动', d.away === 0) : '') +
       '</div>' +
@@ -95,7 +98,7 @@ function rotationPanel(draft) {
       tip +
       '</div><div class="rot-note">' +
       (edit
-        ? '轮次下方是该轮发球人。音驹自动档在接发模式随机选福永或研磨，其余开局用 R1。'
+        ? '轮次下方是该轮发球人。音驹自动档发球时随机选福永或研磨，接发时用 R1。'
         : '当前回合锁定阵容。回到首页后按 L 可选其他轮次。') +
       '</div></div>',
     edit
@@ -112,13 +115,11 @@ function rotationAction(key) {
   const [, field, value] = key.split('-');
   const d = rotationDraft;
   if (field === 'start' || field === 'apply') {
-    selection.home = d.home;
-    selection.away = d.away;
+    Object.assign(selection, d);
     closePanel();
     if (field === 'start' && d.mode === 'serve') return beginServe();
     if (field === 'start' && d.mode === 'receive') return beginIncomingServe();
     newGame(0);
-    if (field === 'start') startPlay();
     return;
   }
   d[field] = field === 'mode' ? value : Number(value);

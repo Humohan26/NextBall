@@ -21,29 +21,14 @@ function floatOffset(f, path = serve) {
 const serveMap = { x: 1198, y: 177, side: 198 };
 const smoothServe = (u) => clamp(u) ** 2 * (3 - 2 * clamp(u));
 
-function beginServe(retry = false, practice = null) {
-  const old = retry && serve;
-  newGame(0, 'serve', practice ? 1 : selection.home, practice ? 1 : selection.away || 1);
-  round = 1;
-  // 清掉首页山本的起跳姿势，恢复六人的正常接发站位。
-  opp = guys(far, true);
+function placeService(team, opp, random) {
   opp[0].x = -2.08;
   opp[1].x = 0.52;
   opp[2].x = 2.18;
-  serve = {
-    target: old ? [...old.target] : [1.56, -6.35],
-    first: old?.first ?? true,
-    power: old?.power ?? false,
-    float: old?.float ?? false,
-    practice,
-    camera: old && !old.first ? 1 : 0,
-    input: null,
-    release: null,
-  };
   // 接发三角在抛球前就确定，鼠标瞄准不会牵动对手。
   for (let i = 3; i < 6; i++) {
-    opp[i].x = (i - 4) * 3.01 + (rand() - 0.5) * 0.74;
-    opp[i].y = -(i === 4 ? 6.03 : 4.82) - rand() * 1.34;
+    opp[i].x = (i - 4) * 3.01 + (random() - 0.5) * 0.74;
+    opp[i].y = -(i === 4 ? 6.03 : 4.82) - random() * 1.34;
     opp[i].crouch = 0.78;
     // 后排站得越深，同侧前排越往后帮接短球。
     opp[i - 3].y += 0.32 * (opp[i].y + (i === 4 ? 6.7 : 5.49));
@@ -57,6 +42,24 @@ function beginServe(retry = false, practice = null) {
   Object.assign(team[5], { x: 1.7, y: 6.65 });
   Object.assign(team[homeSix.server], { x: -0.65, y: 11.9 });
   team[1].x = -0.72;
+}
+
+function beginServe(retry = false, practice = null) {
+  const old = retry && serve;
+  if (!practice) selection.mode = 'serve';
+  newGame(0, 'serve', practice ? 1 : selection.home, practice ? 1 : selection.away || 1);
+  round = 1;
+  serve = {
+    target: old ? [...old.target] : [1.56, -6.35],
+    first: old?.first ?? true,
+    power: old?.power ?? false,
+    float: old?.float ?? false,
+    practice,
+    camera: old && !old.first ? 1 : 0,
+    input: null,
+    release: null,
+  };
+  placeService(team, opp, rand);
   ball = [-0.9, 11.66, 1.12];
   if (practice) prepareServiceTask(practice, old);
   phaseTo('serveAim');

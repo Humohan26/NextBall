@@ -127,7 +127,8 @@ for (const side of ['home', 'away']) {
     await p.locator('#rotation').click();
     await click('rot-home-4');
     await click('rot-apply');
-    await p.keyboard.press('Space');
+    await p.keyboard.press('t');
+    await click('lesson6');
     await p.evaluate(() => {
       guard.dest = land;
       for (let k = 0; k < 300 && phase !== 'set'; k++) tick(0.02);
@@ -180,7 +181,7 @@ for (const side of ['home', 'away']) {
       for (let h = 1; h <= 6; h++)
         for (let a = 1; a <= 6; a++) {
           Object.assign(selection, { home: h, away: a });
-          for (const mode of ['serve', 'receive', 'rally']) {
+          for (const mode of ['serve', 'receive', 'defense']) {
             report.combinations++;
             for (let i = 0; i < 4; i++) {
               newGame(0, mode);

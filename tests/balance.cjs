@@ -35,8 +35,7 @@ const { launch, entry } = require('../scripts/check-entry.cjs');
         for (let i = 0; i < 300; i++) {
           const start = () => {
             seed = 3510 + 387 * i;
-            newGame(0);
-            press(' ');
+            startDrill(6);
           };
           start();
           key('w', true);

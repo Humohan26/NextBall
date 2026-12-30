@@ -453,14 +453,14 @@ function hud() {
     serviceProgress();
     return;
   }
-  const cp = chapters[ch];
   box(28, 23, 245, 86, '#0a172ee8', 13);
   box(28, 38, 5, 55, mint, 2);
   txt(edition + '  /  下一球', 48, 49, 17, mint, 'left');
   txt(
     drill
       ? '训练   ·   ' + lessons[drill.kind][0]
-      : '乌野 R' + homeSix.round + '   ·   音驹 R' + awaySix.round,
+      : defenseRally ? '训练   ·   防反实战'
+        : '乌野 R' + homeSix.round + '   ·   音驹 R' + awaySix.round,
     48,
     82,
     18,
@@ -468,7 +468,13 @@ function hud() {
     'left',
   );
   if (drill) drillHud();
-  else {
+  else if (phase === 'ready') {
+    const receiving = preview.mode === 'receive';
+    const server = receiving ? awaySix.positions[0] : homeSix.positions[0];
+    box(1171, 23, 241, 86, '#0a172ee8', 13);
+    txt('阵型预览   /   ' + openingModes[preview.mode], 1193, 49, 17, mint, 'left');
+    txt(server.n + ' 号 ' + server.name + ' 发球', 1193, 82, 19, '#fff', 'left');
+  } else {
     box(1171, 23, 241, 86, '#0a172ee8', 13);
     txt('本回合', 1193, 49, 17, mint, 'left');
     txt('攻防  ' + Math.max(1, chain) + '  轮', 1391, 49, 17, '#fff', 'right');
@@ -493,7 +499,9 @@ function hud() {
       );
       txt(names[i], x, y + 26, 17, '#dce9ff', 'left');
     }
-    tag(...proj(team[3].x, team[3].y + 0.85).slice(0, 2), '你 · ' + homeShort[3]);
+    const camera = receivingCamera();
+    const [x, y] = proj(team[3].x, team[3].y);
+    tag(camera.x + x * camera.scale, camera.y + y * camera.scale + 33, '主防 · ' + homeShort[3]);
     box(1142, 210, 266, 191, '#0b182edb', 16);
     txt(
       '音驹  R' + awaySix.round + '   /   ' + rivalsShort[1] + '前排',
@@ -503,9 +511,9 @@ function hud() {
       mint,
       'left',
     );
-    txt('关键一分', 1166, 289, 32, '#fff', 'left');
+    txt(homeShort[1] + ' · 前排副攻', 1166, 289, 26, '#fff', 'left');
     txt(
-      'S ' + homeShort[1] + '快攻   F ' + homeShort[5] + '后攻',
+      'S ' + (isTempo(1) ? '负节奏' : '快攻') + '   F ' + homeShort[5] + (isTempo(3) ? '负节奏' : '后攻'),
       1168,
       334,
       18,
@@ -682,7 +690,7 @@ function hud() {
       col,
     );
     txt(
-      finished ? 'POINT   /   关键一分' : point ? 'POINT   /   乌野高中' : 'POINT   /   ' + cp.team,
+      defenseRally ? '训练   /   防反实战' : 'POINT   /   关键一分',
       0,
       -30,
       21,
@@ -695,7 +703,7 @@ function hud() {
 function draw() {
   if (serving()) return drawServe();
   c.save();
-  if (incomingServe) frameReceivingCourt();
+  if (incomingServe || phase === 'ready') frameReceivingCourt();
   if (shake) c.translate(Math.sin(time * 84) * shake, Math.cos(time * 73) * shake);
   c.drawImage(arena, 0, 0, W, H);
   if (focusLevel > 0.01) {

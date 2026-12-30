@@ -1,5 +1,6 @@
 // 前三组固定喂球，第四、五组随机反击与软拦网，第六组固定触手位置。全部由西谷接第一球。
-let drill = null;
+// 第七组只打一分，使用整分的计分和复盘，避免十球训练截断第二触。
+let drill = null, defenseRally = false;
 const lessons = [
   ['基础移动', '朝紫色菱形跑，出现金色对勾时松手。'],
   ['前后判断', '看引臂和收腕，分清深球与短球。'],
@@ -7,7 +8,9 @@ const lessons = [
   ['音驹反击', '读研磨的手，提防吊短、打深和触手变线。'],
   ['原速实战', '保留接球圈和当前操作设置，全程原速。'],
   ['场外接力', '拦网触手后追新圈，站稳或扑救，看谁补传。'],
+  ['防反实战', '从音驹扣球开始，接起后组织进攻，打完一分。'],
 ];
+const defenseLesson = 6;
 function drillMenu() {
   const rows = lessons
     .map(
@@ -25,8 +28,8 @@ function drillMenu() {
     .join('');
   panel(
     '西谷夕 · 防守专项',
-    '<p>每组 10 球，全部由你接。前排触手后，跟着新圈追球。</p><div class="lessons">' + rows + '</div>',
-    [['resume', drill ? '返回本组' : '返回球场']],
+    '<p>前六组每组 10 球，由西谷主防。第七组沿用所选轮次，练完整一分。</p><div class="lessons">' + rows + '</div>',
+    [['resume', drill || defenseRally ? '返回本组' : '返回球场']],
   );
 }
 function stopDrill() {
@@ -36,6 +39,11 @@ function stopDrill() {
 }
 function startDrill(kind) {
   wake();
+  if (kind === defenseLesson) {
+    newGame(0, 'defense');
+    startPlay();
+    return;
+  }
   newGame(0, 'drill', 1, 1);
   drill = { kind, no: 0, results: [], saved: 0, perfect: 0, dives: 0 };
   document.querySelector('.score').hidden = true;

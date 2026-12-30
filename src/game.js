@@ -74,12 +74,7 @@ let ch = 0,
   banner = '',
   bannerTime = 0,
   time = 0,
-  flow = 0,
-  unlocked = 0;
-try {
-  unlocked = clamp(parseInt(localStorage.getItem('nextball-cleared')) || 0, 0, 3);
-  ch = Math.min(unlocked, chapters.length - 1);
-} catch {}
+  flow = 0;
 // 球场贴图用固定种子绘制，对局则每次打开都换一个。地址后加 #seed=7 再刷新可重放同一局。
 const fixedSeed = /^#seed=(\d+)$/.exec(location.hash);
 seed = fixedSeed ? Number(fixedSeed[1]) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0];
@@ -174,8 +169,10 @@ function score() {
   $('rival').textContent = chapters[ch].team;
   $('goal').textContent = Math.max(us, them) >= 24 ? (us === them ? '平分' : '局点') : '25 分';
 }
-function newGame(n, mode = 'rally', homeRound, awayRound) {
-  arrange(mode, homeRound, awayRound);
+function newGame(n, mode = 'home', homeRound, awayRound) {
+  defenseRally = mode === 'defense';
+  if (mode === 'home') preparePreview(selection.mode);
+  else arrange(mode, homeRound, awayRound);
   stopDrill();
   stopped = false;
   ch = n;
@@ -193,8 +190,10 @@ function newGame(n, mode = 'rally', homeRound, awayRound) {
   finished = false;
   score();
   resetPlay();
-  phaseTo('ready');
-  updatePlayers(0.5);
+  if (mode === 'home') {
+    phaseTo('ready');
+    updatePreview(0, true);
+  }
 }
 function resetPlay() {
   incomingServe = null;
@@ -828,6 +827,7 @@ function updatePlayers(dt, inputDt = dt) {
     p.pose = '';
     p.swing = 0;
   }
+  if (phase === 'ready') return updatePreview(dt);
   if (receivingServe()) {
     updateServeFormation(dt, inputDt);
     return;
@@ -846,8 +846,8 @@ function updatePlayers(dt, inputDt = dt) {
       q = team[i];
     if (i < 3) {
       let startX = i === 1 ? centerX() || 0 : far[i][0];
-      if (['read', 'ready', 'dig'].includes(phase) && spiker === i) {
-        move(p, phase === 'ready' ? -2.64 : attackX, -1.28);
+      if (['read', 'dig'].includes(phase) && spiker === i) {
+        move(p, attackX, -1.28);
         p.jump =
           phase === 'dig'
             ? clamp(1 - t * 3) * 0.93
@@ -885,7 +885,7 @@ function updatePlayers(dt, inputDt = dt) {
         approach(q);
       } else {
         // 中路接应时稍向左拉开，让玩家能看到网对面的中拦。
-        const spread = i === 1 && !decoy && ['ready', 'receive', 'set'].includes(phase);
+        const spread = i === 1 && !decoy && ['receive', 'set'].includes(phase);
         move(
           q,
           spread ? -0.84 : near[i][0],

@@ -95,8 +95,14 @@ function tile(l, b, r, t, fill, edge, w) {
   );
 }
 let seed = 7;
+const nextSeed = (value) => (1664525 * value + 1013904223) >>> 0;
+// 首页用种子的副本预演站位。真正开球才推进比赛随机序列。
+function previewRandom() {
+  let value = seed;
+  return () => (value = nextSeed(value)) / 4294967296;
+}
 function rand() {
-  seed = (1664525 * seed + 1013904223) >>> 0;
+  seed = nextSeed(seed);
   return seed / 4294967296;
 }
 function cache(draw) {
