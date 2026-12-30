@@ -74,7 +74,7 @@ const { launch, entry, screenshot } = require('../scripts/check-entry.cjs');
     assert.ok(await p.evaluate(() => serve.power && serve.result === 'pass' && shot.idx === 4));
     assert.equal(await step(49), 'counterPass');
     assert.ok(
-      await p.evaluate(() => counter.first === 4 && counter.passer === 1 && counter.fromServe),
+      await p.evaluate(() => counter.first === 4 && counter.passer === 2 && counter.fromServe),
     );
     await press('Escape');
     await p.locator('[data-do=restart]').click();
@@ -170,18 +170,15 @@ const { launch, entry, screenshot } = require('../scripts/check-entry.cjs');
                 const { pressure, first: receiverId, passer, id } = counter;
                 if (!pressure.options.includes(id)) throw Error('选择了不可用的攻手');
                 if (
-                  passer === 1 &&
-                  (id === 'kenma' || id === 'fukunaga' || (id === 'lev' && counter.quality < 0.78))
+                  passer === 2 &&
+                  (id === 'kenma' || id === 'pipe' || (id === 'middle' && counter.quality < 0.78))
                 )
                   throw Error('补传越权');
-                if (receiverId === 3 && id === 'fukunaga') throw Error('后排接发后未完成助跑');
+                if (receiverId === 3 && id === 'pipe') throw Error('后排接发后未完成助跑');
                 if (pressure.pin && Math.sign(team[1].x) !== pressure.pin)
-                  throw Error('月岛提前并拦方向错误');
+                  throw Error('中拦提前并拦方向错误');
                 if (pressure.free && counter.wall?.length) throw Error('机会球不该拦网');
-                if (
-                  counter.quality < 0.47 &&
-                  !['free', 'yamamoto', 'rightHigh'].includes(counter.id)
-                )
+                if (counter.quality < 0.47 && !['free', 'wing', 'rightHigh'].includes(counter.id))
                   throw Error('离网分配错误');
                 if (counter.quality < 0.22 && counter.id !== 'free')
                   throw Error('极限救球分配错误');

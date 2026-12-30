@@ -273,8 +273,8 @@ const assert = require('node:assert/strict');
         () =>
           team[5].jump > 0.85 &&
           team[5].y > 3 &&
-          team[5].n === 10 &&
-          team[1].n === 11 &&
+          team[5].n === 5 &&
+          team[1].n === 10 &&
           team[1].jump === 0,
       ),
     );
@@ -339,7 +339,7 @@ const assert = require('node:assert/strict');
           verify(r.first !== r.passer, 'double contact');
           if (r.first === 4) {
             backup++;
-            verify(r.passer === 1, 'wrong setter');
+            verify(r.passer === 2, 'wrong setter');
           }
           verify(!r.id, 'early reveal');
           const from = opp.map((p) => [p.x, p.y]);
@@ -354,9 +354,9 @@ const assert = require('node:assert/strict');
           );
           add(counts, r.id);
           add(grades, passGrade(r.quality));
-          if (r.id === 'lev') verify(r.quality >= 0.62, 'bad quick');
+          if (r.id === 'middle') verify(r.quality >= 0.62, 'bad quick');
           if (r.id === 'free') verify(r.quality < 0.22, 'bad free');
-          if (r.id === 'kenma' || r.id === 'fukunaga')
+          if (r.id === 'kenma' || r.id === 'pipe')
             verify(r.contact[1] < -3, 'illegal back row attack');
           go('counterHit');
           verify(
@@ -468,7 +468,7 @@ const assert = require('node:assert/strict');
     }, 1200);
     console.log(JSON.stringify(stats, null, 2));
     assert.deepEqual(stats.failures, []);
-    for (const key of ['yamamoto', 'lev', 'kenma', 'fukunaga', 'free'])
+    for (const key of ['wing', 'middle', 'kenma', 'pipe', 'free'])
       assert.ok(stats.counts[key] > 0, key);
     assert.ok(
       stats.backup &&
@@ -511,7 +511,7 @@ const assert = require('node:assert/strict');
         go('counterPass');
         draw();
       }, i);
-    await rally(stats.samples.lev);
+    await rally(stats.samples.middle);
     await runUntil(['counterPass'], 0.94);
     await snap('organize');
     await runUntil(['counterSet'], 0.83);

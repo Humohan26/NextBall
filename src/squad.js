@@ -5,7 +5,7 @@ const cast = [
     '二传',
     '视线总在对手脚下。每一次传球都像是在和研磨、黑尾同时下棋。',
     '读拦网',
-    '看黑尾第一步，决定日向的快攻、东峰的高球或田中的背传。',
+    '看对方中拦的第一步，决定快攻、两翼高球或后攻。',
   ],
   [
     '10',
@@ -13,7 +13,7 @@ const cast = [
     '副攻 · 快攻 / 后排',
     '看到球就会往前冲。越是紧张的分数，越想用最快的速度把球打穿。',
     '怪人快攻 · 负节奏',
-    '到位一传时可以从三米线后快速起跳，压缩黑尾的判断时间。',
+    '前排从中路起跳。自己发球的回合，到位球可打后排负节奏。',
   ],
   [
     '3',
@@ -48,18 +48,17 @@ const cast = [
     'WASD 跑位，到位自动接球。空格鱼跃，首次被拦回时也可按空格保护。',
   ],
 ];
-const rivals = [
-  [
-    '音驹',
-    '防守与阅读',
-    '1 号 黑尾铁朗',
-    '“你们的快攻，我已经看过了。”',
-    '黑尾会根据最近的分球移动拦网，研磨会继续记录路线。',
-  ],
-];
+cast.push([
+  '1',
+  '泽村大地',
+  '接应 · 一传 / 保护',
+  '右翼的接应，也是后排接发的重要支点。',
+  '右翼衔接',
+  '影山前排时，从三米线后打右翼后攻。站稳后再把球垫到网口。',
+]);
 function roster(i = 0) {
   const [number, name, role, bio, skill, effect] = cast[i],
-    r = rivals[0];
+    active = team.find((p) => p.n === Number(number));
   panel(
     '乌野高中　/　出场名单',
     '<div class="tabs">' +
@@ -88,16 +87,14 @@ function roster(i = 0) {
       '　</strong>' +
       effect +
       '</p></div></div><p><strong>' +
-      r[0] +
-      '　/　' +
-      r[1] +
-      '　</strong>' +
-      r[2] +
-      '</p><p>' +
-      r[3] +
-      ' ' +
-      r[4] +
-      '</p>',
+      (active
+        ? '在场 · ' + (active.front ? '前排' : '后排') + ' · 轮转位置 ' + active.pos
+        : '本轮场下') +
+      '</strong></p><p>音驹　' +
+      opp.map((p) => p.n + ' ' + p.short).join('　') +
+      '。' +
+      rivalsShort[1] +
+      '负责中路，研磨接起时由 2 号海信行补传。</p>',
     [
       ['resume', '回到球场'],
       ['pause', '比赛设置'],
@@ -113,7 +110,7 @@ function roster(i = 0) {
     y: 0,
     away: true,
     homeFace: true,
-    lib: i === 5,
+    lib: Number(number) === 4,
     n: Number(number),
     crouch: 0.12,
     lean: ((i % 3) - 1) * 0.19,
@@ -121,31 +118,29 @@ function roster(i = 0) {
   c = old;
 }
 function callout() {
-  if (setterSlot === 5) return ['日向', '“我来补！朝两边跑！”'];
-  if (setterSlot === 1) return ['月岛', '“这球我来传，两边拉开。”'];
-  if (decoy)
-    return fooled()
-      ? ['月岛', '“他跟跳了。影山，下一球给两边。”']
-      : ['月岛', '“没跟。黑尾在等你重复。”'];
-  if (pass === 1) return ['东峰', '“歪了也给我，拉高一点！”'];
-  if (primed) return ['月岛', '“刚才那一下，他的脚已经慢了。”'];
-  if (chain > 1) return ['西谷', '“还没落地，都起来！”'];
-  if (read < -0.8) return ['田中', '“黑尾往左了。背后给我！”'];
-  if (read > 0.8) return ['东峰', '“左边只剩一个人，给我！”'];
-  return ['日向', '“我先跑，影山看着传！”'];
+  if (setterSlot !== homeSix.setter) return [homeShort[setterSlot], '“我补传，两边拉开！”'];
+  if (decoy) return [homeShort[1], fooled() ? '“跟跳了！拉开！”' : '“他还在等，换条线！”'];
+  if (pass === 1) return [homeShort[0], '“球传高一点，给我！”'];
+  if (primed) return [homeShort[1], '“他的脚已经慢了。”'];
+  if (chain > 1) return [homeShort[3], '“还没落地，都起来！”'];
+  if (read < -0.8) return ['泽村', '“对面往左了，背传！”'];
+  if (read > 0.8) return [homeShort[0], '“左边只剩一个人，给我！”'];
+  return [homeShort[1], '“我先跑，影山看着传！”'];
 }
 function skillText() {
-  if (chosen === 0)
-    return pass === 1
-      ? ['东峰旭  /  调整攻', '离网高球，给王牌重新出手']
-      : ['东峰旭  /  王牌', '“球传高点，我等得了。”'];
-  if (chosen === 1)
-    return quick
-      ? ['月岛萤  /  再快一次', '月岛牵制后接三号位快攻，黑尾慢半拍']
-      : ['月岛萤  /  三号位快攻', '“球到这里，影山。”'];
-  if (chosen === 3) return ['日向翔阳  /  后排·负节奏', '从三米线后快速起跳，黑尾来不及完全合拢'];
-  if (tip) return ['田中龙之介  /  藏腕轻吊', '注意前排身后的空当'];
-  return ['田中龙之介  /  直线强攻', '“给我看清楚，黑尾！”'];
+  const p = team[attackerSlot(chosen)];
+  return [
+    p.name + '  /  ' + routes[chosen],
+    tip
+      ? '注意前排身后的空当'
+      : rearAttack(chosen)
+        ? '从三米线后起跳，找拦网之间的空隙'
+        : negative
+          ? '抢在中拦合拢前出手'
+          : chosen === 1
+            ? '观察对方中拦的手'
+            : '看边线和对方后排的站位',
+  ];
 }
 function voiceBox(y, [name, words]) {
   box(1133, y, 289, 102, '#09182ef2', 12);

@@ -288,7 +288,7 @@ const assert = require('node:assert/strict');
     assert.ok(await page.evaluate(() => setterSlot === 5 && relay.stretch));
     await until('drillBreak');
     assert.ok(
-      await page.evaluate(() => drill.dives === 1 && drill.results.at(-1).note.includes('日向补传')),
+      await page.evaluate(() => drill.dives === 1 && drill.results.at(-1).note.includes('田中补传')),
     );
     await page.evaluate(() => {
       newGame(0);

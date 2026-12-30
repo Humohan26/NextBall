@@ -212,7 +212,8 @@ const net = cache(() => {
     box(x - 13, 170, 26, 147, '#122747', 6);
     box(x - 11, 173, 6, 140, '#345781', 3);
     for (let i = 0; i < 3; i++) line(x - 5, 215 + i * 9, x + 5, 208 + i * 9, '#65ead8', 4);
-    for (let i = 0; i < 14; i++) box(718 + s * 351, 86 + 9 * i, 4, 9, i % 2 ? '#fafafa' : '#ff4a39');
+    for (let i = 0; i < 14; i++)
+      box(718 + s * 351, 86 + 9 * i, 4, 9, i % 2 ? '#fafafa' : '#ff4a39');
   }
 });
 const ink = '#111d31';
@@ -227,11 +228,18 @@ function sprite(p, project = proj) {
     bright = lib ? '#ffed99' : rival ? ['#ffae7f', '#e1aeff', '#6786bc'][ch] : '#4be0cf';
   const skin = '#f7b685',
     shade = '#c37958',
-    hair = ['#17233a', '#452b30', '#252035', '#172437', '#693b31', '#203148'][p.n % 6];
+    hair =
+      !rival && p.n === 10
+        ? '#e87121'
+        : !rival && p.n === 11
+          ? '#d2b467'
+          : rival && p.n === 11
+            ? '#aab4c3'
+            : ['#17233a', '#452b30', '#252035', '#172437', '#693b31', '#203148'][p.n % 6];
   c.save();
   c.translate(x, y);
   c.scale(f, f);
-  if (p.plunge != null && p.lib && !p.away && p.dive && guard.dive) {
+  if (p.plunge != null && p === team[3] && p.dive && guard.dive) {
     // 以髋部为轴将躯干压向地板，手臂沿场地扑救方向伸直。
     const k = p.dive,
       v = p.lean,
@@ -264,7 +272,10 @@ function sprite(p, project = proj) {
           d * (1 - k) + d * perp[0] * k * 1.34 - ax * (0.72 + side * 0.13),
           -8 - ay * 0.78 + perp[1] * d * k - 9 * k,
         ];
-      const knee = [d * 1.4 * (1 - k) - ax * 0.38 + d * perp[0] * k, -24 - ay * 0.38 + d * perp[1] * k];
+      const knee = [
+        d * 1.4 * (1 - k) - ax * 0.38 + d * perp[0] * k,
+        -24 - ay * 0.38 + d * perp[1] * k,
+      ];
       stroke(knee, ankle, 12, skin);
       stroke([side * 9, h], knee, 17, ink);
       oval(...ankle, 12, 6, '#fff', ink, 3);
@@ -284,7 +295,7 @@ function sprite(p, project = proj) {
     }
     stroke([0, h], [bx, by], 41, base);
     line(0, h, bx, by, bright, 26);
-    txt('4', bx * 0.46, lerp(h, by, 0.46), 20, ink);
+    txt(String(p.n), bx * 0.46, lerp(h, by, 0.46), 20, ink);
     c.translate(...head);
     c.rotate(0.8 * v * k);
     oval(0, 0, 18, 17, skin, ink, 3);
@@ -424,7 +435,9 @@ function sprite(p, project = proj) {
       }
     }
     if (pose === 'serve') {
-      const lift = p.lift, load = p.load, hit = p.swing;
+      const lift = p.lift,
+        load = p.load,
+        hit = p.swing;
       if (d < 0) {
         b = [-41, neck + 30 - lift * 46 + hit * 40];
         e = [-31, neck + 30 - lift * 73 + hit * 87];
@@ -490,7 +503,13 @@ function sprite(p, project = proj) {
   );
   for (let d of [-1, 1]) line(dx + d * 10, neck + 1, dx + d * 22, neck + 6, bright, 5);
   line(-15, hip, 15, hip, bright, 3);
-  txt(String(p.n), dx * 0.66, (hip + neck) * 0.5 + 4, 26, lib || (rival && ch === 2) ? ink : '#fff');
+  txt(
+    String(p.n),
+    dx * 0.66,
+    (hip + neck) * 0.5 + 4,
+    26,
+    lib || (rival && ch === 2) ? ink : '#fff',
+  );
   if (knee || retreat) {
     arms(-1);
     arms(1);
@@ -569,7 +588,7 @@ function sprite(p, project = proj) {
     }
     line(-3, 14, 3, 14, ink, 1.5);
   }
-  if (p.n === 9) {
+  if (!rival && p.n === 11) {
     line(-18, 2, -5, 3, ink, 3);
     line(5, 3, 18, 2, ink, 3);
     if (front) {
@@ -578,8 +597,8 @@ function sprite(p, project = proj) {
       line(-2, 6, 2, 6, ink, 2);
     }
   }
-  if (p.n === 4) line(-27, 41, -22, 43, '#ffdc68', 5);
-  if (lib || p.n === 2) {
+  if (!rival && p.n === 4) line(-27, 41, -22, 43, '#ffdc68', 5);
+  if (lib) {
     line(-18, -5, 0, -9, bright, 4);
     line(0, -9, 18, -6, bright, 4);
   }

@@ -22,27 +22,26 @@ function info(en, title, hint, html) {
 }
 function setButtons() {
   const labels = [
-    pass === 1 ? '东峰 · 调整攻' : '东峰 · 高球',
-    '月岛 · 快攻',
-    '田中 · 背传',
-    '日向 · 负节奏',
+    homeShort[0] + (pass === 1 ? ' · 调整攻' : ' · 高球'),
+    homeShort[1] + (isTempo(1) ? ' · 负节奏' : ' · 快攻'),
+    homeShort[attackerSlot(2)] + (rearAttack(2) ? ' · 后攻' : pass === 1 ? ' · 调整攻' : ' · 背传'),
+    homeShort[5] + (isTempo(3) ? ' · 负节奏' : ' · 强攻'),
   ];
   return (
     keys
       .map((k, i) => {
         const disabled = !availableAttack(i);
         if (attackerSlot(i) === setterSlot) labels[i] = homeShort[setterSlot] + ' · 补传中';
-        else if (i === 2 && (setterSlot !== 4 || pass === 1)) labels[i] = '田中 · 调整攻';
         const cls = i === 1 && decoy ? 'lit' : '';
         return btn(
           k,
-          ['四号位', '三号位', '二号位', '后排'][i],
+          ['四号位', '三号位', rearAttack(2) ? '右后排' : '二号位', '后排'][i],
           labels[i],
           cls + ' attack-key',
           disabled,
         );
       })
-      .join('') + btn('Q', '月岛佯攻', '', 'extra', !canFake() || decoy)
+      .join('') + btn('Q', homeShort[1] + '佯攻', '', 'extra', !canFake() || decoy)
   );
 }
 function guardUI(title, hint) {
@@ -53,9 +52,11 @@ function guardUI(title, hint) {
         (k) => '<kbd id="key' + k + '" class="' + (held.has(k) ? 'down' : '') + '">' + k + '</kbd>',
       )
       .join('') +
-    '</span><span>移动西谷<small>也可点击或拖动我方场地</small></span></div>';
+    '</span><span>移动' +
+    homeShort[3] +
+    '<small>也可点击或拖动我方场地</small></span></div>';
   info(
-    'DEFENSE   /   04  西谷夕',
+    'DEFENSE   /   ' + homeLabel(3),
     title,
     hint,
     walk +
@@ -85,13 +86,18 @@ function ui() {
       break;
     case 'ready':
       info(
-        'CHAPTER  01   /   乌野高中 × 音驹高中',
+        '乌野 R' + homeSix.round + '   /   ' + homeShort[1] + '前排   ·   L 切换轮次',
         cp.name,
         '点击紫色菱形或用 WASD 跑位，见金色对勾松手。',
         btn('T', '防守专项', '6 组训练', 'training') +
           btn('F', '发球专项', '3 组训练', 'training') +
-          btn('R', '影山发球', '三种发球', 'focus') +
-          btn('E', '乌野接发', '音驹发球', 'focus') +
+          btn(
+            'R',
+            lineups.home.players[lineups.home.order[selection.home - 1]][0] + '发球',
+            '乌野 R' + selection.home,
+            'focus',
+          ) +
+          btn('E', '乌野接发', selection.away ? '音驹 R' + selection.away : '音驹随机', 'focus') +
           btn(' ', '关键一分  ›', '', 'gold single'),
       );
       break;
@@ -101,50 +107,48 @@ function ui() {
       break;
     case 'read':
     case 'dig':
-      guardUI('移动西谷，接起第一球', 'W 向前，S 后退。追紫色菱形，见金色对勾松手。');
+      guardUI(
+        '移动' + homeShort[3] + '，接起第一球',
+        'W 向前，S 后退。追紫色菱形，见金色对勾松手。',
+      );
       break;
     case 'receive':
       info(
-        coverHit ? 'CONTINUE   /   西谷保护成功' : 'TRANSITION   /   由守转攻',
+        coverHit ? 'CONTINUE   /   ' + homeShort[3] + '保护成功' : 'TRANSITION   /   由守转攻',
         homeShort[receiveSlot] + '救起 · ' + relay.label,
         coverHit
-          ? '黑尾记住了上一拍，试试换线。'
+          ? rivalsShort[1] + '记住了上一拍，试试换线。'
           : relay.stretch
             ? '球偏出二传区，' + homeShort[setterSlot] + '正在追第二球。'
             : relay.backup
               ? '影山接了第一球，准备两翼进攻。'
               : pass === 1
                 ? '一传离网，准备两翼调整攻。'
-                : '观察网对面 1 号黑尾的第一步。',
+                : '观察对面 ' + opp[1].n + ' 号' + rivalsShort[1] + '的第一步。',
         '',
       );
       break;
     case 'set':
       info(
-        '02   /   SET    ·    ' +
-          (setterSlot === 1
-            ? '11 号 月岛萤'
-            : setterSlot === 5
-              ? '10 号 日向翔阳'
-              : '9 号 影山飞雄'),
-        setterSlot !== 4
+        '02   /   SET    ·    ' + homeLabel(setterSlot),
+        setterSlot !== homeSix.setter
           ? homeShort[setterSlot] + '补传，选一侧拉开'
           : decoy
-            ? '月岛已经起跳，选一侧拉开'
-            : '读黑尾的脚，选择传球点',
-        setterSlot !== 4
-          ? homeShort[receiveSlot] + '接了第一球，东峰和田中准备起跳。'
+            ? homeShort[1] + '已起跳，传两翼或后排'
+            : '读' + rivalsShort[1] + '的脚，选择传球点',
+        setterSlot !== homeSix.setter
+          ? homeShort[receiveSlot] + '接了第一球，' + homeShort[0] + '和泽村准备起跳。'
           : coverHit && lastDefense
             ? lastDefense + '。'
             : decoy
               ? fooled()
-                ? '黑尾跟跳了，观察两边的单人拦网。'
+                ? rivalsShort[1] + '跟跳了，试试 F 的' + homeShort[5] + '后攻。'
                 : '连续佯攻被识破，换到弱侧。'
               : pass === 1
                 ? '一传离网，只能给两翼调整球。'
                 : canFake()
-                  ? '按 Q 让月岛空跑，牵制黑尾。'
-                  : '半到位球，快攻可用，负节奏暂不可用。',
+                  ? '按 Q 让' + homeShort[1] + '空跑，牵制' + rivalsShort[1] + '。'
+                  : '半到位球，可传中路，F 后攻暂不可用。',
         setButtons(),
       );
       break;
@@ -153,18 +157,17 @@ function ui() {
       break;
     case 'aim':
       info(
-        '03   /   ATTACK    ·    ' +
-          ['3 号 东峰旭', '11 号 月岛萤', '5 号 田中龙之介', '10 号 日向翔阳'][chosen],
+        '03   /   ATTACK    ·    ' + homeLabel(attackerSlot(chosen)),
         tip
           ? '轻吊 · 观察前排身后的空当'
-          : chosen === 3
+          : negative
             ? '负节奏 · 点击音驹半场落球'
             : '强扣 · 点击音驹半场落球',
         previewAttack()
           ? tip
             ? '黄虚线指向预计截球点。试试后排身前的空当。'
             : '红线受阻，黄线能被接起，青线是空当。'
-          : '观察黑尾的手和音驹后排的站位。白线只显示球路。',
+          : '观察' + rivalsShort[1] + '的手和后排站位。白线只显示球路。',
         '<span class="aim-hint">点击落点 · A / S / D 打深 · W 轻吊</span>',
       );
       break;
@@ -189,7 +192,7 @@ function ui() {
           (r.fromServe ? passGrade(r.quality) : '救起') +
           ' · ' +
           rivalsShort[r.passer] +
-          (r.passer === 1 ? '补传' : '组织')
+          (r.passer !== awaySix.setter ? '补传' : '组织')
         : back
           ? r.readout + ' · ' + homeShort[r.owner] + '主防'
           : r.name;
@@ -216,7 +219,7 @@ function ui() {
       break;
     case 'cover':
       info(
-        'SAVE   /   4 号 西谷夕',
+        'SAVE   /   ' + homeLabel(3),
         '极限保护！',
         '每分一次。扑起拦回球，重新组织两翼进攻。',
         btn(' ', coverHit ? '已扑救' : '扑救！', '', 'gold single', coverHit),
@@ -292,9 +295,9 @@ function recap() {
     ? '本回合主攻　<strong>' +
       route.name +
       '</strong>　' +
-      (lastAttack.decoy ? '月岛佯攻已使用' : '没有使用佯攻')
+      (lastAttack.decoy ? homeShort[1] + '佯攻已使用' : '没有使用佯攻')
     : serve
-      ? '本回合从影山发球开始'
+      ? '本回合从' + homeServer().short + '发球开始'
       : incomingServe
         ? '本回合从音驹' + incomingServe.name + '发球开始'
         : '本回合在接球阶段结束';
@@ -302,7 +305,8 @@ function recap() {
     ? '<p>末次反击　<strong>' +
       counter.name +
       '</strong>　' +
-      (counter.defense?.text || (counter.passer === 1 ? '黑尾完成补传' : '研磨完成组织')) +
+      (counter.defense?.text ||
+        (counter.passer !== awaySix.setter ? '海完成补传' : '研磨完成组织')) +
       '</p>'
     : '';
   panel(
@@ -332,7 +336,7 @@ function recap() {
           ? serve.feedback
           : won
             ? cp.end
-            : '西谷把球捡起来。“再来一次。看清黑尾的脚。”') +
+            : homeShort[3] + '把球捡起来。“再来一次。看清对方的脚。”') +
       '</p><p><strong>' +
       (incomingServe && !lastAttack
         ? incomingServe.fault
@@ -340,7 +344,7 @@ function recap() {
           : '接发提示 · 看准主接人。跳飘球过网后，跟着实圈微调。'
         : serve && !lastAttack
           ? serve.result === 'pass'
-            ? '盯住对方一传，接发后立即控制西谷。'
+            ? '盯住对方一传，接发后立即控制' + homeShort[3] + '。'
             : why
           : won
             ? cp.gain
@@ -409,9 +413,9 @@ function pause() {
 function help() {
   panel(
     '打好这一分',
-    '<p><strong>E　乌野接发</strong>　用 WASD 或鼠标移动西谷。虚圈预判，实圈接球，跳飘球过网后会变线。蓝圈由队友接，影山跑向网前。结算按 E 再接。</p>' +
-      '<p><strong>R　影山发球</strong>　移动鼠标瞄准或点击右侧小场地。默认第一人称，V 换低位肩后，W 切换控制跳发、强力跳发和跳飘球。跳飘球金圈提前，过网后横向飘移。按住左键或空格抛球，金圈亮起松开。也可以轻点两次。对方接起后继续控制西谷。</p>' +
-      '<p><strong>F　发球专项</strong>　主界面或实战瞄准时进入。每组 10 球，空格继续，B 查看统计。</p><p><strong>01　西谷接球　WASD</strong>　W 向网前，S 后退，A / D 横移。也可点击或按住拖动我方场地。到位后松手，自动垫球。站稳更容易接到位。</p><p><strong>02　鱼跃　空格</strong>　差两个身位时沿移动方向扑出。松开方向再扑会朝来球伸手。滑地、起身时不能连续扑救。</p><p><strong>03　传球　A / S / D / F</strong>　东峰高球、月岛快攻、田中背传、日向后排负节奏。Q 让月岛佯攻。影山接球后，月岛补传两翼。</p><p><strong>04　进攻　鼠标 / W</strong>　点击落点或按 A / S / D 打左、中、右深区。W 切换轻吊。超时托球过网，设置可选不限时。第一次被拦回时按空格保护。</p><p><strong>05　防反　继续控制西谷</strong>　前排自动拦网。你守左侧深区和网前，影山、日向补中右。淡色区域是预判，虚线圈在过网后变实线。白色虚线是手臂可及范围。紫色菱形指示目标，橙色勉强、绿色可接、金色对勾表示已到位，蓝色由队友主防。拦网触手后跟着新圈，可跑过边线和底线。</p>',
+    '<p><strong>L　轮次</strong>　首页切换双方轮次。比赛中可查看当前站位。</p><p><strong>E　乌野接发</strong>　用 WASD 或鼠标移动西谷。虚圈预判，实圈接球，跳飘球过网后会变线。蓝圈由队友接，影山跑向网前。结算按 E 再接。</p>' +
+      '<p><strong>R　乌野发球</strong>　移动鼠标瞄准或点击右侧小场地。默认第一人称，V 换低位肩后，W 切换控制跳发、强力跳发和跳飘球。跳飘球金圈提前，过网后横向飘移。按住左键或空格抛球，金圈亮起松开。也可以轻点两次。副攻发球轮由后排主攻接管防守。</p>' +
+      '<p><strong>F　发球专项</strong>　主界面或实战瞄准时进入。每组 10 球，空格继续，B 查看统计。</p><p><strong>01　主控接球　WASD</strong>　W 向网前，S 后退，A / D 横移。也可点击或按住拖动我方场地。到位后松手，自动垫球。站稳更容易接到位。</p><p><strong>02　鱼跃　空格</strong>　差两个身位时沿移动方向扑出。松开方向再扑会朝来球伸手。滑地、起身时不能连续扑救。</p><p><strong>03　传球　A / S / D / F</strong>　左翼、中路、右翼、后攻。Q 让前排副攻佯攻。影山在前排时，D 改由泽村从后排进攻。日向发球的这一分，F 可打后排负节奏。</p><p><strong>04　进攻　鼠标 / W</strong>　点击落点或按 A / S / D 打左、中、右深区。W 切换轻吊。超时托球过网，设置可选不限时。第一次被拦回时按空格保护。</p><p><strong>05　防反　控制标记球员</strong>　前排自动拦网。你守左侧深区和网前，队友补中右。淡色区域是预判，虚线圈在过网后变实线。白色虚线是手臂可及范围。紫色菱形指示目标，橙色勉强、绿色可接、金色对勾表示已到位，蓝色由队友主防。拦网触手后跟着新圈，可跑过边线和底线。</p>',
     [
       ['resume', '回到球场'],
       ['settings', '比赛设置'],
@@ -427,6 +431,7 @@ function chaptersMenu() {
 $('panel').onclick = (e) => {
   let key = e.target.closest('button')?.dataset.do;
   if (!key) return;
+  if (key.startsWith('rot-')) return rotationAction(key);
   if (key.startsWith('opt-') || key === 'default') {
     changeSetting(key);
     return;
@@ -458,6 +463,7 @@ function act(k) {
     return;
   }
   if (stopped) return;
+  if (k === 'L') return rotationPanel();
   if (k === 'G') {
     settings();
     return;
@@ -528,7 +534,7 @@ window.addEventListener('keydown', (e) => {
     e.ctrlKey ||
     e.altKey ||
     e.metaKey ||
-    ![' ', 'A', 'S', 'D', 'F', 'W', 'Q', 'T', 'G', 'R', 'E', 'V', 'B', 'ESCAPE'].includes(k)
+    ![' ', 'A', 'S', 'D', 'F', 'W', 'Q', 'T', 'G', 'R', 'E', 'V', 'B', 'L', 'ESCAPE'].includes(k)
   )
     return;
   e.preventDefault();
@@ -598,6 +604,7 @@ window.addEventListener('pointercancel', (e) => {
   if (serve?.input === e.pointerId || serve?.mapDrag === e.pointerId) resetToss();
 });
 $('settings').onclick = settings;
+$('rotation').onclick = () => rotationPanel();
 $('roster').onclick = () => roster(0);
 $('help').onclick = help;
 $('pause').onclick = pause;

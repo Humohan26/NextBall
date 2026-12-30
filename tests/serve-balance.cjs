@@ -29,7 +29,7 @@ const assert = require('node:assert/strict');
             poor: 0,
             backup: 0,
             eligible: 0,
-            lev: 0,
+            middle: 0,
             free: 0,
             pin: 0,
             touch: 0,
@@ -56,7 +56,7 @@ const assert = require('node:assert/strict');
             advance();
             if (phase !== 'counterPass') throw Error(phase);
             if (counter.quality < 0.47) row.poor++;
-            if (counter.passer === 1) row.backup++;
+            if (counter.passer === 2) row.backup++;
             const quick =
               counter.pressure?.quick ?? (counter.quality >= 0.62 && counter.setter[1] > -3);
             if (quick) row.eligible++;
@@ -67,7 +67,7 @@ const assert = require('node:assert/strict');
               if (Math.sign(team[1].x) !== counter.pressure.pin || Math.abs(team[1].x) < 1.5)
                 throw Error('中拦未提前移动');
             }
-            if (counter.id === 'lev') row.lev++;
+            if (counter.id === 'middle') row.middle++;
             if (counter.id === 'free') row.free++;
             if (phase === 'counterSet') advance();
             if (phase !== 'counterHit') throw Error(phase);

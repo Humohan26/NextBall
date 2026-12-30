@@ -23,7 +23,7 @@ const smoothServe = (u) => clamp(u) ** 2 * (3 - 2 * clamp(u));
 
 function beginServe(retry = false, practice = null) {
   const old = retry && serve;
-  newGame(0);
+  newGame(0, 'serve', practice ? 1 : selection.home, practice ? 1 : selection.away || 1);
   round = 1;
   // 清掉首页山本的起跳姿势，恢复六人的正常接发站位。
   opp = guys(far, true);
@@ -48,8 +48,14 @@ function beginServe(retry = false, practice = null) {
     // 后排站得越深，同侧前排越往后帮接短球。
     opp[i - 3].y += 0.32 * (opp[i].y + (i === 4 ? 6.7 : 5.49));
   }
-  Object.assign(team[4], { x: -0.65, y: 11.9 });
+  // 接发方按轮转顺序站定。发球离手后才向战术位置移动。
+  const bases = opp.map((p) => [p.x, p.y]);
+  for (const p of opp) {
+    const column = [0, 3, 0, 1, 2, 5, 4][p.pos];
+    [p.x, p.y] = bases[column];
+  }
   Object.assign(team[5], { x: 1.7, y: 6.65 });
+  Object.assign(team[homeSix.server], { x: -0.65, y: 11.9 });
   team[1].x = -0.72;
   ball = [-0.9, 11.66, 1.12];
   if (practice) prepareServiceTask(practice, old);
@@ -58,7 +64,7 @@ function beginServe(retry = false, practice = null) {
 }
 
 function serveUI() {
-  const label = 'SERVE   /   09  影山飞雄     ·     ' + serveStyle();
+  const label = 'SERVE   /   ' + homeLabel(homeSix.server) + '   ·   ' + serveStyle();
   if (phase === 'serveAim') {
     info(
       label,
@@ -90,7 +96,7 @@ function serveUI() {
     info(
       label,
       serve.feedback,
-      serve.practice ? '观察接发人和二传的选择。' : '观察音驹一传，准备接管西谷。',
+      serve.practice ? '观察接发人和二传的选择。' : '观察音驹一传，准备接管' + homeShort[3] + '。',
       '',
     );
   }
@@ -155,7 +161,7 @@ function resetToss() {
   serve.mapDrag = null;
   if (phase !== 'serveToss' || serve.release !== null) return;
   serve.input = null;
-  Object.assign(team[4], { x: -0.65, y: 11.9, jump: 0 });
+  Object.assign(team[homeSix.server], { x: -0.65, y: 11.9, jump: 0 });
   phaseTo('serveAim');
 }
 
@@ -213,7 +219,7 @@ function strikeServe() {
   rallyLog.push({
     kind: 'serve',
     text:
-      '影山' +
+      homeServer().short +
       s.feedback +
       '，瞄准' +
       ways[laneOf(s.target[0])] +
@@ -264,7 +270,7 @@ function tickServe(dt) {
     if (s.result !== 'pass' && s.result !== 'ace') runTo(opp[i], far[i][0], far[i][1], 1.85, dt);
     runTo(team[i], near[i][0], 1.5, 2.3, dt);
   }
-  const p = team[4];
+  const p = team[homeSix.server];
   p.x = -0.55;
   p.y = 8.53 - Math.min(age, 0.34) * 1.8;
   p.jump = 0.91 * (1 - clamp(age / 0.34) ** 2);

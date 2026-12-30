@@ -36,7 +36,7 @@ function stopDrill() {
 }
 function startDrill(kind) {
   wake();
-  newGame(0);
+  newGame(0, 'drill', 1, 1);
   drill = { kind, no: 0, results: [], saved: 0, perfect: 0, dives: 0 };
   document.querySelector('.score').hidden = true;
   $('practiceScore').hidden = false;
@@ -56,7 +56,7 @@ function drillFeed(kind, i) {
       [-5.68, 3.13],
       [-4.23, 9.55],
     ];
-    return { x: -2.82, y: 5.65, route: 'yamamoto', pace: 0.84 - i * 0.032, deflect: outside[i] };
+    return { x: -2.82, y: 5.65, route: 'wing', pace: 0.84 - i * 0.032, deflect: outside[i] };
   }
   if (kind >= 3) return null;
   const basic = [
@@ -97,7 +97,7 @@ function drillFeed(kind, i) {
   ];
   const [x, y] = [basic, depth, dives][kind][i];
   const route =
-    kind === 0 ? 'free' : y < 3 ? (i % 2 ? 'kenma' : 'lev') : i % 2 ? 'yamamoto' : 'fukunaga';
+    kind === 0 ? 'free' : y < 3 ? (i % 2 ? 'kenma' : 'middle') : i % 2 ? 'wing' : 'pipe';
   return { x, y, route, pace: kind === 0 ? 1.24 : kind === 1 ? 0.94 : 0.78 };
 }
 function serveDrill() {
@@ -111,7 +111,7 @@ function serveDrill() {
   const route = d.feed?.route;
   // 同一轮中福永参与后排进攻时，由夜久完成一传。
   const first = route ? 5 : [3, 4, 5][Math.floor(rand() * 3)],
-    passer = first === 4 ? 1 : 4;
+    passer = rivalSetter(first);
   const quality = route ? 0.86 : 0.16 + 0.83 * rand();
   const deep = route === 'kenma' || (!route && (quality < 0.47 || rand() < 0.4));
   const setter = [1.46, deep ? -3.68 : -1.68, 2.31];

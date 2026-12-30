@@ -199,12 +199,12 @@ function serveCloseup(project, wide) {
   const x = 196 + jump * 123,
     y = 872 - jump * 102 + 14 * Math.sin(age * 17) * load * (1 - jump);
   const f = 3.66 - wind * 0.43;
-  const entry = project(team[4].x, team[4].y, team[4].jump);
+  const entry = project(team[homeSix.server].x, team[homeSix.server].y, team[homeSix.server].jump);
   if (side > 0 || wide > 0) {
     c.save();
     c.globalAlpha = lerp(side, 1, wide);
     const srv = {
-      ...team[4],
+      ...team[homeSix.server],
       pose: 'serve',
       lift: rise,
       load,
@@ -213,7 +213,7 @@ function serveCloseup(project, wide) {
       crouch: 0.13 + 0.31 * Math.sin(load * PI),
       step: Math.sin(age * 17) * load * (1 - jump),
     };
-    const blend = wide > 0.82 ? team[4] : srv;
+    const blend = wide > 0.82 ? team[homeSix.server] : srv;
     sprite(blend, () => [
       lerp(x - (1 - side) * 300, entry[0], wide),
       lerp(y, entry[1], wide),
@@ -342,7 +342,7 @@ function drawServe() {
   if (wide === 1) c.drawImage(net, 0, 0, W, H);
   else serveNet(project);
   team
-    .filter((p, i) => i !== 4)
+    .filter((p, i) => i !== homeSix.server)
     .sort((a, b) => a.y - b.y)
     .forEach(player);
   serveCloseup(project, wide);
@@ -352,9 +352,11 @@ function drawServe() {
     serveAimMarker(u, v, k * (serve.power ? 0.61 : 0.45), Math.max(7, k * 0.14));
     serveRadar();
     if (serve.practice) serviceProgress();
-    box(28, 24, 270, 87, '#081931ef', 14);
-    txt('09    /    影山飞雄', 48, 50, 18, mint, 'left');
+    box(28, 24, 270, team[3].lib ? 87 : 121, '#081931ef', 14);
+    txt(homeLabel(homeSix.server) + '发球', 48, 50, 18, mint, 'left');
     txt(serve.first ? '第一人称   ·   持球' : '低位肩后   ·   瞄准', 48, 82, 21, 'white', 'left');
+    if (!team[3].lib)
+      txt('西谷场下 · 主控 ' + team[3].n + ' 号' + team[3].short, 48, 118, 17, yellow, 'left');
     const edge = Math.min(4.5 - Math.abs(serve.target[0]), 9 + serve.target[1]);
     const msg = serve.float
       ? '跳飘球   /   低抛，过网后横向飘移'

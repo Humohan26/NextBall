@@ -2,7 +2,7 @@
 const matchServes = [];
 const serviceTasks = [
   ['定点落区', '把球发进金色方框，按未被接起时的预计落点计分。'],
-  ['追发研磨', '让 5 号研磨接第一球，迫使黑尾补传。'],
+  ['追发研磨', '让 5 号研磨接第一球，迫使海信行补传。'],
   ['发球破攻', '迫使对手只能打调整攻、送机会球，或直接得分。'],
 ];
 const trainingZones = [
@@ -136,7 +136,7 @@ function recordService(r) {
     drift: s.drift,
     receiver: r ? rivalsShort[r.first] : '',
     grade: r ? passGrade(r.quality) : '',
-    backup: r?.passer === 1,
+    backup: !!r && r.passer !== awaySix.setter,
     restricted: !!r?.pressure.restricted,
     quick: !!r?.pressure.quick,
     free: !!r?.pressure.free,
@@ -177,8 +177,8 @@ function serviceAdvice(row) {
   if (row.hit)
     return row.backup
       ? row.quick
-        ? '黑尾赶到了传球点，列夫仍能打快攻。'
-        : '黑尾被迫补传，列夫的快攻受到限制。'
+        ? '海赶到了传球点，副攻仍能打快攻。'
+        : '海被迫补传，中路快攻受到限制。'
       : '达成目标！试试用另一种发球方式。';
   if (serve.zone) {
     const dx = serve.zone[0] - row.x,
@@ -327,7 +327,7 @@ function serviceReport(match = false) {
     ['界内率', Math.round((100 * count('valid')) / n) + '%'],
     ['直接得分', count('ace')],
     ['破攻', count('restricted')],
-    ['黑尾补传', count('backup')],
+    ['海补传', count('backup')],
     ['机会球', count('free')],
   ];
   const format = (items) =>

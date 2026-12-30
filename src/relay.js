@@ -20,7 +20,9 @@ function planReceive(protection) {
     const x = clamp(ball[0] * 0.64 + dx * 0.63, -4.85, 4.85);
     target = [
       x,
-      deep ? clamp(ball[1] - 0.88 + dy * 0.36, 4.7, 8.25) : clamp(ball[1] + 0.54 + dy * 0.27, 1.1, 4.65),
+      deep
+        ? clamp(ball[1] - 0.88 + dy * 0.36, 4.7, 8.25)
+        : clamp(ball[1] + 0.54 + dy * 0.27, 1.1, 4.65),
       1.82,
     ];
     h = 1.03;
@@ -47,15 +49,18 @@ function planReceive(protection) {
     duration = 1.1;
   }
   const distance = (i) => Math.hypot(team[i].x - target[0], team[i].y - target[1]);
-  const travel = (i) => distance(i) / (i === 4 ? 7.6 : 6.7);
-  let setter = receiveSlot === 4 ? 1 : 4;
+  const travel = (i) => distance(i) / (i === homeSix.setter ? 7.6 : 6.7);
+  let setter = receiveSlot === homeSix.setter ? 1 : homeSix.setter;
   if (stretch) {
-    // 左前救回的短球，月岛已经面向来球，影山需要先转身再横穿。
+    // 左前救回的短球，前排副攻已经面向来球，影山需要先转身再横穿。
     const frontLeft = target[0] < -1.5 && target[1] < 3.1;
-    const cost = (i) => travel(i) + (i === 4 ? (frontLeft ? 0.15 : 0) : i === 1 && frontLeft ? 0 : 0.09);
-    setter = [4, 1, 5].filter((i) => i !== receiveSlot).sort((a, b) => cost(a) - cost(b))[0];
+    const cost = (i) =>
+      travel(i) + (i === homeSix.setter ? (frontLeft ? 0.15 : 0) : i === 1 && frontLeft ? 0 : 0.09);
+    setter = [homeSix.setter, 1, 5]
+      .filter((i) => i !== receiveSlot)
+      .sort((a, b) => cost(a) - cost(b))[0];
   }
-  const backup = setter !== 4;
+  const backup = setter !== homeSix.setter;
   const chasing = stretch || distance(setter) > 3.45;
   const label = homeShort[setter] + (backup ? '补传' : chasing ? '追球' : '组织');
   duration = Math.max(
@@ -68,7 +73,7 @@ function planReceive(protection) {
 function followPass(q, dt, u) {
   const target = phase === 'set' ? ball : flight.b;
   const dist = Math.hypot(target[0] - q.x, target[1] - q.y);
-  const speed = setterSlot === 4 ? 7.6 : 6.7;
+  const speed = setterSlot === homeSix.setter ? 7.6 : 6.7;
   runTo(q, target[0], target[1], speed, dt);
   if (dist > 0.26) {
     q.step = Math.sin(time * 23);

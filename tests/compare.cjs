@@ -55,7 +55,12 @@ const assert = require('node:assert/strict');
             counter = { ...scene.counter };
             flight = scene.flight;
             ball = scene.ball;
-            team = scene.team.map((p) => ({ ...p }));
+            // V11 没有球员能力字段。沿用旧场景和初始位置，补齐对应号码的速度和触球范围。
+            team = scene.team.map(p => {
+              if (typeof lineups === 'undefined') return {...p};
+              const [, , , speed, reach] = lineups.home.players[p.n];
+              return {...p, speed, reach};
+            });
             opp = scene.opp.map((p) => ({ ...p }));
             phase = 'counterDig';
             t = 0;

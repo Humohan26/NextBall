@@ -50,7 +50,7 @@ test('鱼跃有时效，单手极限救球只能离网', () => {
 });
 const routes = (grade, setter = 4, decoy = false) =>
   [-1, 0, 1, 2, 3, 4].filter((route) => canAttack({ route, grade, setter, decoy }));
-test('月岛佯攻后不能再打本次快攻，日向后排需要影山和到位球', () => {
+test('副攻佯攻后不能再打本次快攻，F 后攻需要主二传和到位球', () => {
   assert.deepEqual(routes(0), []);
   assert.deepEqual(routes(1), [0, 2]);
   assert.deepEqual(routes(2), [0, 1, 2]);

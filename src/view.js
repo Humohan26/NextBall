@@ -177,7 +177,8 @@ function cue() {
     ready = passQuality(a),
     left = secondsLeft();
   const toward = (guard.vx * dx + guard.vy * dy) / (m || 1);
-  const slack = left - Math.max(0, m - assistedReach()) / 5.55 - Math.max(0, 5.55 - toward) / 64;
+  const slack =
+    left - Math.max(0, m - assistedReach()) / p.speed - Math.max(0, p.speed - toward) / 64;
   const urgent = slack < 0,
     close = slack < 0.27;
   const estimating = phase === 'oppFlight' && incomingServe.drift && !incomingServe.read;
@@ -369,7 +370,7 @@ function guardHud() {
   const title = start
     ? openingName
     : read
-      ? rivalsShort[r.passer] + (r.passer === 1 ? '补传' : '组织')
+      ? rivalsShort[r.passer] + (r.passer !== awaySix.setter ? '补传' : '组织')
       : back
         ? r.readout
         : phase === 'counterSet' && prefs.hints === 2
@@ -406,7 +407,7 @@ function guardHud() {
   if ((r?.outside && back) || (team[3].x < -4.45 && team[3].y < 5.5)) c.translate(1144, 0);
   box(26, 198, 245, 142, '#08172eee', 14);
   box(26, 215, 4, 32, mint, 2);
-  txt('04   /   西谷夕', 47, 227, 17, mint, 'left');
+  txt(homeLabel(3) + '  /  主防', 47, 227, 17, mint, 'left');
   txt(title, 47, 269, Math.min(23, 200 / title.length), '#fff', 'left');
   txt(state, 47, 310, 19, q?.col || yellow, 'left');
   if (guard.dive) {
@@ -457,7 +458,9 @@ function hud() {
   box(28, 38, 5, 55, mint, 2);
   txt(edition + '  /  下一球', 48, 49, 17, mint, 'left');
   txt(
-    drill ? '训练   ·   ' + lessons[drill.kind][0] : '垃圾场决战   ·   关键一分',
+    drill
+      ? '训练   ·   ' + lessons[drill.kind][0]
+      : '乌野 R' + homeSix.round + '   ·   音驹 R' + awaySix.round,
     48,
     82,
     18,
@@ -475,7 +478,7 @@ function hud() {
   if (phase === 'ready') {
     box(31, 210, 273, 191, '#0b182edb', 16);
     txt('S T A R T I N G    S I X', 54, 238, 16, mint, 'left', 'italic 900');
-    const names = ['东峰', '月岛', '田中', '西谷', '影山', '日向'];
+    const names = homeShort;
     for (let i = 0; i < 6; i++) {
       let x = 53 + (i % 3) * 81,
         y = 282 + Math.floor(i / 3) * 65;
@@ -484,29 +487,57 @@ function hud() {
         x,
         y,
         24,
-        i === 4 ? mint : i === 3 ? yellow : '#fff',
+        i === homeSix.setter ? mint : i === 3 ? yellow : '#fff',
         'left',
         'italic 900',
       );
       txt(names[i], x, y + 26, 17, '#dce9ff', 'left');
     }
-    tag(...proj(team[3].x, team[3].y + 0.85).slice(0, 2), '你 · 西谷');
+    tag(...proj(team[3].x, team[3].y + 0.85).slice(0, 2), '你 · ' + homeShort[3]);
     box(1142, 210, 266, 191, '#0b182edb', 16);
-    txt('对手  /  音驹高中', 1168, 241, 20, mint, 'left');
+    txt(
+      '音驹  R' + awaySix.round + '   /   ' + rivalsShort[1] + '前排',
+      1168,
+      241,
+      20,
+      mint,
+      'left',
+    );
     txt('关键一分', 1166, 289, 32, '#fff', 'left');
-    txt('比分 ' + cp.start.join(' ∶ '), 1168, 334, 18, '#d9eaff', 'left');
-    txt('看紫色菱形，移动西谷。', 1168, 366, 18, '#d9eaff', 'left');
+    txt(
+      'S ' + homeShort[1] + '快攻   F ' + homeShort[5] + '后攻',
+      1168,
+      334,
+      18,
+      '#d9eaff',
+      'left',
+    );
+    txt('按 L 查看轮次与换人', 1168, 366, 18, '#d9eaff', 'left');
   } else if (phase === 'receive' && coverHit) {
     box(405, 194, 628, 108, '#08172ef0', 15);
     txt('SECOND BALL  /  保护后继续', 447, 226, 18, mint, 'left');
-    txt('西谷把球垫回影山身前，黑尾正在重新合拢。', 447, 264, 23, '#fff', 'left');
+    txt(
+      homeShort[3] + '把球垫回影山身前，' + rivalsShort[1] + '正在重新合拢。',
+      447,
+      264,
+      23,
+      '#fff',
+      'left',
+    );
     txt('下一拍要改变节奏。', 447, 294, 17, yellow, 'left');
   }
   if (phase === 'set' || phase === 'aim') {
     box(27, 203, 265, 156, '#08172eef', 14);
-    txt(phase === 'set' ? '01   /   黑尾铁朗 · 中拦' : '网口判断', 48, 234, 18, mint, 'left');
+    txt(
+      phase === 'set' ? opp[1].n + '  /  ' + opp[1].name + ' · 中拦' : '网口判断',
+      48,
+      234,
+      18,
+      mint,
+      'left',
+    );
     if (phase === 'set') {
-      if (setterSlot === 4) cutIn();
+      if (setterSlot === homeSix.setter) cutIn();
       voiceBox(430, callout());
       txt(
         decoy
@@ -551,7 +582,7 @@ function hud() {
       }
       const [px, py] = proj(opp[1].x, opp[1].y);
       const ty = py - (opp[1].jump ? 202 : 153);
-      tag(px, ty, '1 号 黑尾', '#ffb8a7');
+      tag(px, ty, opp[1].n + ' 号 ' + rivalsShort[1], '#ffb8a7');
       shape(
         [
           [px - 7, ty + 18],
@@ -595,7 +626,7 @@ function hud() {
   if (phase === 'cover') {
     const u = clamp(t / flight.d);
     box(490, 38, 460, 96, '#08162ff5', 13);
-    txt(coverHit ? '西谷扑出去了！' : '被拦回！按空格扑救', 720, 74, 27, yellow);
+    txt(coverHit ? homeShort[3] + '扑出去了！' : '被拦回！按空格扑救', 720, 74, 27, yellow);
     box(529, 104, 382, 9, '#3e5068', 5);
     box(529, 104, 382 * (1 - u), 9, red, 5);
     const [x, y] = proj(coverX, 3.5);
@@ -618,7 +649,7 @@ function hud() {
       tag(u, v + 27, rivalsShort[marked + 3] + ' · 守旧线', yellow);
     }
   }
-  if (bannerTime > 0 && phase !== 'result' && !counterActive()) {
+  if (bannerTime > 0 && phase !== 'set' && phase !== 'result' && !counterActive()) {
     c.save();
     c.globalAlpha = clamp(bannerTime * 6);
     const bw = Math.max(342, banner.length * 24 + 46);

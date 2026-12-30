@@ -12,11 +12,13 @@ const serveZones = [
   ['右后深球', 2.48, 8.35, [7, 11, 9]],
 ];
 function beginIncomingServe() {
-  newGame(0);
+  const roundAway = selection.away || (rand() < 0.53 ? 1 : 6);
+  newGame(0, 'receive', selection.home, roundAway);
   round = chain = 1;
   opp = guys(far, true);
-  const server = rand() < 0.53 ? 3 : 4;
-  const style = server === 3 ? (rand() < 0.71 ? 1 : 0) : rand() < 0.65 ? 2 : 0;
+  const server = awaySix.server;
+  const strong = [6, 4, 11].includes(opp[server].n);
+  const style = strong ? (rand() < 0.71 ? 1 : 0) : rand() < 0.65 ? 2 : 0;
   const power = style === 1;
   const x = server === 3 ? -2.07 : -0.96;
   const s = (incomingServe = {
@@ -32,19 +34,27 @@ function beginIncomingServe() {
     marker: null,
   });
   Object.assign(opp[server], { x, y: s.launch });
-  Object.assign(opp[server === 3 ? 4 : 3], { x: server === 3 ? 0.35 : -3.16, y: -5.86 });
-  Object.assign(opp[5], { x: 3.15, y: -6.65 });
+  const others = [3, 4, 5].filter((i) => i !== server);
+  Object.assign(opp[others[0]], { x: -2.65, y: -5.94 });
+  Object.assign(opp[others[1]], { x: 2.85, y: -6.42 });
   for (let i = 0; i < 3; i++) Object.assign(opp[i], { x: (i - 1) * 3.18, y: -1.15 });
-  // 影山从后排插上，西谷负责左半场和中间接缝。田中、日向分守右侧前后。
-  const bases = [
-    [-3.68, 2.7],
-    [-0.26, 1.52],
-    [3.08, 3.65],
-    [-1.94, 5.68],
-    [0.82, 4.25],
-    [2.08, 6.82],
-  ];
-  team.forEach((p, i) => Object.assign(p, { x: bases[i][0], y: bases[i][1] }));
+  // 按接发时的轮转位置排两行。西谷靠左，其他后排随轮次错开。
+  const guardPos = team[3].pos;
+  const xs =
+    guardPos === 5
+      ? [-1.94, 1.76, 3.34]
+      : guardPos === 6
+        ? [-3.61, -1.94, 2.45]
+        : [-3.82, -2.63, -1.12];
+  for (const q of team) {
+    if (q.front) {
+      q.x = (3 - q.pos) * 3.22;
+      q.y = q.pos === 2 ? 3.49 : q.role === '副攻' ? 1.55 : 2.36;
+    } else {
+      q.x = xs[[5, 6, 1].indexOf(q.pos)];
+      q.y = q.lib ? 5.68 : q.role === '二传' ? 4.25 : 6.62;
+    }
+  }
   pre = team[3].x;
   phaseTo('oppToss');
   updateServeFormation(0, 0);
@@ -100,7 +110,12 @@ function launchIncomingServe() {
     lerp(ball[1], depth, f),
     ball[2] * (1 - f) + 4 * s.arc * f * (1 - f),
   ];
-  s.owner = x > 1 ? (y < 6 ? 2 : 5) : 3;
+  // 右路优先让能赶上的非二传队员接，避免由已经转到前排的二传固定主接。
+  const cost = (i) =>
+    Math.hypot(team[i].x - px, team[i].y - land[1]) / team[i].speed +
+    (i === homeSix.setter ? 0.24 : 0) +
+    (team[i].role === '副攻' ? 0.09 : 0);
+  s.owner = x > 1 ? [0, 1, 2, 4, 5].sort((a, b) => cost(a) - cost(b))[0] : 3;
   s.before = [px, land[1]];
   s.marker = s.fault ? null : [...s.before];
   s.read = false;
@@ -153,7 +168,7 @@ function tickIncomingServe() {
   const grade =
     who === 3
       ? passQuality(land)
-      : gradePass({ distance: gap, radius: 1.06, speed: s.speed || 0, limits: tuningNow() });
+      : gradePass({ distance: gap, radius: p.reach, speed: s.speed || 0, limits: tuningNow() });
   s.grade = who === 3 && guard.dive?.extended && grade ? 1 : grade;
   if (!grade) return missDig(s.name + '发球得分', who);
   receiveBall(who, grade, '发球');
@@ -199,6 +214,17 @@ function updateServeFormation(dt, inputDt) {
     for (let i = 0; i < 6; i++) if (i !== s.server) runTo(opp[i], far[i][0], far[i][1], 3.8, dt);
   }
   stepGuard(inputDt);
+  if (windup) {
+    // 发球触球前保持接发次序，触球后解除预站位限制。
+    const line = [5, 6, 1].map((pos) => team.find((q) => q.pos === pos));
+    const col = line.indexOf(team[3]);
+    team[3].x = clamp(
+      team[3].x,
+      col ? line[col - 1].x + 0.48 : -4.28,
+      col < 2 ? line[col + 1].x - 0.48 : 4.28,
+    );
+    team[3].y = clamp(team[3].y, team.find((q) => q.pos === 4 - col).y + 0.55, 8.8);
+  }
   for (const i of [0, 1, 2, 4, 5]) {
     const q = team[i];
     q.crouch = i === 2 || i === 5 ? 0.65 : 0.39;
@@ -215,7 +241,7 @@ function updateServeFormation(dt, inputDt) {
           q,
           lerp(aim[0], s.partnerStart[0], ratio),
           lerp(aim[1], s.partnerStart[1], ratio),
-          5.3,
+          q.speed,
           dt,
         );
       }
@@ -228,15 +254,18 @@ function updateServeFormation(dt, inputDt) {
     } else {
       // 短球让出通道，接缝球让出中路。影山提前向网口插上。
       const shortLeft = s.owner === 3 && land[1] < 4.8 && land[0] < -2;
-      const dest = [
-        shortLeft ? [-4.33, 1.68] : [-3.8, 3.2],
-        [-0.55, 1.23],
-        [3.63, 2.64],
-        null,
-        [1.18, 1.2],
-        [2.03, 6.65],
-      ][i];
-      runTo(q, ...dest, i === 4 ? 5.7 : 3.55, dt);
+      const dest =
+        i === homeSix.setter
+          ? [1.18, 1.2]
+          : [
+              shortLeft ? [-4.33, 1.68] : [-3.8, 3.2],
+              [-0.55, 1.23],
+              [3.63, 2.64],
+              null,
+              [2.72, 4.63],
+              [2.03, 6.65],
+            ][i];
+      runTo(q, ...dest, i === homeSix.setter ? 5.7 : 4.8, dt);
     }
     if (Math.hypot(q.x - x, q.y - y) > 0.003) q.step = Math.sin(time * 21);
   }
@@ -317,7 +346,7 @@ function receivingHud() {
   box(1157, 24, 255, 112, '#09182af2', 14);
   txt('乌野接发   /   04 西谷', 1177, 53, 18, mint, 'left');
   if (s.called) {
-    const [a, b] = proj(team[4].x, team[4].y);
+    const [a, b] = proj(team[homeSix.setter].x, team[homeSix.setter].y);
     const camera = receivingCamera();
     tag(
       camera.x + camera.scale * a + 89,

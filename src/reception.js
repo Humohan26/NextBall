@@ -1,13 +1,14 @@
-// 顺序与 opp 一致。反应时间含转身，前排只负责能退到的短球。
-// speed 米/秒，delay 秒，arm 米，control 是接球控制修正。
-const receptionSkills = [
-  { speed: 4.45, delay: 0.27, arm: 0.84, control: -0.04 }, // 山本
-  { speed: 4.05, delay: 0.3, arm: 0.88, control: -0.07 }, // 黑尾
-  { speed: 3.85, delay: 0.34, arm: 0.95, control: -0.16 }, // 列夫
-  { speed: 5.55, delay: 0.18, arm: 0.88, control: 0.01 }, // 福永
-  { speed: 4.85, delay: 0.16, arm: 0.81, control: 0.0 }, // 研磨
-  { speed: 6.0, delay: 0.15, arm: 1.0, control: 0.095 }, // 夜久
-];
+// 接发能力跟随球员号码，前排需要转身才能覆盖网前短球。
+function receptionSkill(p) {
+  const front = p.front;
+  const control = { 1: -0.07, 2: 0.065, 3: 0.095, 4: 0, 5: 0, 6: 0.01, 11: -0.16 }[p.n];
+  return {
+    speed: p.speed + (front ? -0.84 : p.lib ? 0.05 : p.n === 5 ? -0.2 : 0.1),
+    delay: front ? (p.role === '副攻' ? 0.3 : 0.27) : p.lib ? 0.15 : p.n === 5 ? 0.16 : 0.18,
+    arm: p.lib ? 1 : p.n === 5 ? 0.81 : p.n === 6 ? 0.88 : p.reach,
+    control: control - (front && p.role !== '副攻' ? 0.04 : 0),
+  };
+}
 
 function readReception(end, arc, duration) {
   const { touch, fraction } = interceptPoint(end, arc);
@@ -19,7 +20,7 @@ function readReception(end, arc, duration) {
   const speed = Math.hypot(ball[0] - end[0], ball[1] - end[1]) / duration;
   const force = clamp((speed - 14) / 8);
   const plans = opp.map((p, i) => {
-    const skill = receptionSkills[i];
+    const skill = receptionSkill(p);
     const dx = touch[0] - p.x,
       dy = touch[1] - p.y;
     const dist = Math.hypot(dx, dy);
@@ -68,7 +69,7 @@ function readReception(end, arc, duration) {
   const body = clamp(1 - Math.abs(p.dx) / 0.55) * clamp(1 - Math.abs(p.dy) / 1.4);
   const quality = clamp(
     0.99 +
-      receptionSkills[lead].control -
+      receptionSkill(opp[lead]).control -
       0.39 * p.cost -
       (0.1 + 0.09 * force) * rushed -
       0.085 * lateral -
@@ -108,10 +109,9 @@ function readReception(end, arc, duration) {
   };
 }
 
-// 列夫来不及跑中路快攻时，还可以留在右翼打高球。仅用于发球后的第一次组织。
+// 接应前排打右翼高球，后排从三米线后起跳。
 const rightHigh = {
   id: 'rightHigh',
-  name: '列夫右翼调整攻',
   attacker: 2,
   lane: 2,
   contact: [3.15, -1.09, 3.08],
@@ -137,7 +137,7 @@ const prepSpeed = (i) => (i === 3 ? 6.45 : 5.4);
 // 只用接发时已经发生的移动和预计的一传飞行时间判断。未选择具体进攻路线。
 function planServeOffense(r, passTime) {
   const { first, passer, quality: q, setter } = r;
-  const backup = passer === 1;
+  const backup = passer !== awaySix.setter;
   const recovery = 0.22 + clamp((0.18 - shot.settle) / 0.29) * 0.43 + (opp[first].dive || 0) * 0.28;
   const travel = Math.hypot(opp[passer].x - setter[0], opp[passer].y - setter[1]) / 6.35;
   const spare = passTime - travel;
@@ -154,49 +154,52 @@ function planServeOffense(r, passTime) {
     setter[1] > -3 &&
     q >= (backup ? 0.78 : 0.62) &&
     spare >= (backup ? 0.43 : 0.21) &&
-    ready(2, 0.29);
+    ready(1, 0.29);
   const options = [];
   if (!emergency) {
-    if (ready(0, 0.12)) options.push('yamamoto');
-    if (quick) options.push('lev');
-    if (!highOnly && !backup && first !== 3 && ready(3, 0.07)) options.push('fukunaga');
-    if (!highOnly && !backup && setter[1] <= -3.15 && spare >= 0.21) options.push('kenma');
-    if (!quick && ready(2, 0.2) && (!highOnly || q >= 0.37 || !options.length))
+    // 接发换位时，边攻手还可以利用高球的飞行时间完成最后两步助跑。
+    if (ready(0, backup ? -0.38 : -0.22)) options.push('wing');
+    if (quick) options.push('middle');
+    if (!highOnly && !backup && first !== 3 && ready(3, 0.07)) options.push('pipe');
+    if (!highOnly && !backup && (opp[passer].front || setter[1] <= -3.15) && spare >= 0.21)
+      options.push('kenma');
+    const right = 6 - awaySix.setter;
+    if (
+      !backup &&
+      !quick &&
+      ready(right, 0.2) &&
+      (right === 2 || (!highOnly && first !== right)) &&
+      (!highOnly || q >= 0.37 || !options.length)
+    )
       options.push('rightHigh');
   }
   if (!options.length) options.push('free');
   const free = options[0] === 'free';
   const pin =
-    options.length === 1
-      ? options[0] === 'yamamoto'
-        ? -1
-        : options[0] === 'rightHigh'
-          ? 1
-          : 0
-      : 0;
+    options.length === 1 ? (options[0] === 'wing' ? -1 : options[0] === 'rightHigh' ? 1 : 0) : 0;
   const restricted = free || highOnly || !!pin;
   const reason = free
     ? '发球破攻 · 只能送机会球'
     : pin
-      ? '发球破攻 · 月岛提前并拦'
+      ? '发球破攻 · ' + homeShort[1] + '提前并拦'
       : highOnly
         ? '发球破攻 · 只剩两翼高球'
         : backup
           ? quick
-            ? '黑尾补传 · 仍能打快球'
-            : '黑尾补传 · 快攻受限'
+            ? '海补传 · 仍能打快球'
+            : '海补传 · 快攻受限'
           : !quick
-            ? '列夫快攻受限'
+            ? rivalsShort[1] + '快攻受限'
             : first === 3
-              ? '福永接发 · 后攻受限'
+              ? rivalsShort[3] + '接发 · 后攻受限'
               : '音驹仍能打快攻';
   const hint = free
     ? '后排准备接机会球，组织反击。'
     : pin
-      ? '月岛向' + (pin < 0 ? '左' : '右') + '翼并拦，注意短球和打手变线。'
+      ? homeShort[1] + '向' + (pin < 0 ? '左' : '右') + '翼并拦，注意短球和打手变线。'
       : highOnly
-        ? '盯住两翼的高球，西谷守好左侧。'
-        : '观察攻手助跑，西谷守好左半场。';
+        ? '盯住两翼的高球，' + homeShort[3] + '守好左侧。'
+        : '观察攻手助跑，' + homeShort[3] + '守好左半场。';
   return {
     options,
     quick,

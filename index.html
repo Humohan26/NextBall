@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-  <title>下一球 · 单分篇 v1.2.3 · 追到最后一拍 · 乌野 × 音驹</title>
+  <title>下一球 · 单分篇 v1.3.0 · 追到最后一拍 · 乌野 × 音驹</title>
   <style>
     * {
   box-sizing: border-box;
@@ -80,7 +80,7 @@ header {
   left: 50%;
   transform: translateX(-50%);
   height: 100%;
-  gap: 20px;
+  gap: 15px;
   pointer-events: none;
 }
 .team {
@@ -739,6 +739,33 @@ header #settings {
 .serve-log span:first-child { color: #78efdc; text-align: center; }
 .service-report small { color: #bbcee0; font-size: 15px; }
 
+header > .row { gap: 9px; }
+header #rotation { width: 72px; border-radius: 22px; color: #72f6e0; font-size: 17px; }
+.panel .tabs button { padding: 0 3px; font-size: 15px; }
+.panel:has(.rot-board) { width: 1010px; padding: 25px 36px; }
+.panel:has(.rot-board) h1 { font-size: 32px; margin: 9px 0 14px; }
+.panel:has(.rot-board) .row { margin-top: 17px; }
+.rot-modes, .rot-options, .rot-pair, .rot-head { display: flex; gap: 8px; }
+.rot-note { margin-top: 12px; font-size: 16px; color: #bed3ed; }
+.rot-pair { gap: 18px; margin: 16px 0; }
+.rot-card { flex: 1; background: #0a192c; border: 1px solid #314760; border-radius: 14px; padding: 15px; }
+.rot-head { justify-content: space-between; align-items: center; height: 31px; margin-bottom: 12px; font-size: 21px; }
+.rot-head strong { color: #76f4df; }
+.rot-card + .rot-card strong { color: #ffac9a; }
+.rot-board button { height: 42px; font-size: 18px; padding: 0 6px; border-radius: 9px; }
+.rot-options button { height: 55px; flex-direction: column; gap: 3px; font-size: 17px; }
+.rot-options small { font-size: 14px; }
+.rot-head button { flex: none; font-size: 15px; height: 30px; padding: 0 14px; }
+.rot-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 2px; background: #809bb3; border-top: 4px solid #d9f5ff; margin: 14px 0 12px; }
+.rot-cell { background: #194361; padding: 11px 10px; text-align: center; }
+.rot-cell:nth-child(n+4) { background: #122e4a; }
+.rot-cell small { font-size: 14px; color: #c2d9ed; }
+.rot-cell b { display: block; margin-top: 5px; font-size: 21px; }
+.rot-cell.controlled { box-shadow: inset 0 0 0 2px #ffda5e; }
+.rot-cell.controlled b, .rot-cell.libero b { color: #ffda5e; }
+.rot-bench { font-size: 16px; color: #d8e8fc; }
+.rot-play { font-size: 18px; color: #89f5e3; font-weight: 700; }
+
   </style>
   <div id="rotate">横屏游玩，能看清拦网和防守站位</div>
   <div id="wrap">
@@ -764,6 +791,7 @@ header #settings {
           <div class="team"><span id="rival">音驹高中</span><i></i></div>
         </div>
         <div class="row">
+          <button id="rotation" title="轮次与站位 (L)">轮次</button>
           <button id="settings" title="比赛设置 (G)">设置</button
           ><button id="roster" title="查看球员和对手档案">阵容</button
           ><button id="sound" title="声音" aria-label="切换声音"></button
@@ -790,7 +818,7 @@ header #settings {
   </div>
   <script>
     'use strict';
-    const edition = '单分篇 v1.2.3';
+    const edition = '单分篇 v1.3.0';
 // ── src/rules.js ──
 // 纯规则层。球场单位为米，屏幕坐标为逻辑像素。浏览器与 Node 测试共用这份实现。
 const perspective = { originX: 720, originY: 316, width: 78, depth: 23.2, height: 70, slope: 0.033 };
@@ -840,10 +868,10 @@ function pickWeighted(items, weight, random) {
   return last; // 浮点舍入时也不选择零权重项。
 }
 
-function canAttack({ route, grade, setter, decoy }) {
+function canAttack({ route, grade, setter, primary = 4, decoy }) {
   if (!Number.isInteger(route) || route < 0 || route > 3 || !grade) return false;
-  if (route === 1) return grade >= 2 && setter === 4 && !decoy;
-  if (route === 3) return grade === 3 && setter === 4;
+  if (route === 1) return grade >= 2 && setter === primary && !decoy;
+  if (route === 3) return grade === 3 && setter === primary;
   return true;
 }
 
@@ -1066,7 +1094,8 @@ const net = cache(() => {
     box(x - 13, 170, 26, 147, '#122747', 6);
     box(x - 11, 173, 6, 140, '#345781', 3);
     for (let i = 0; i < 3; i++) line(x - 5, 215 + i * 9, x + 5, 208 + i * 9, '#65ead8', 4);
-    for (let i = 0; i < 14; i++) box(718 + s * 351, 86 + 9 * i, 4, 9, i % 2 ? '#fafafa' : '#ff4a39');
+    for (let i = 0; i < 14; i++)
+      box(718 + s * 351, 86 + 9 * i, 4, 9, i % 2 ? '#fafafa' : '#ff4a39');
   }
 });
 const ink = '#111d31';
@@ -1081,11 +1110,18 @@ function sprite(p, project = proj) {
     bright = lib ? '#ffed99' : rival ? ['#ffae7f', '#e1aeff', '#6786bc'][ch] : '#4be0cf';
   const skin = '#f7b685',
     shade = '#c37958',
-    hair = ['#17233a', '#452b30', '#252035', '#172437', '#693b31', '#203148'][p.n % 6];
+    hair =
+      !rival && p.n === 10
+        ? '#e87121'
+        : !rival && p.n === 11
+          ? '#d2b467'
+          : rival && p.n === 11
+            ? '#aab4c3'
+            : ['#17233a', '#452b30', '#252035', '#172437', '#693b31', '#203148'][p.n % 6];
   c.save();
   c.translate(x, y);
   c.scale(f, f);
-  if (p.plunge != null && p.lib && !p.away && p.dive && guard.dive) {
+  if (p.plunge != null && p === team[3] && p.dive && guard.dive) {
     // 以髋部为轴将躯干压向地板，手臂沿场地扑救方向伸直。
     const k = p.dive,
       v = p.lean,
@@ -1118,7 +1154,10 @@ function sprite(p, project = proj) {
           d * (1 - k) + d * perp[0] * k * 1.34 - ax * (0.72 + side * 0.13),
           -8 - ay * 0.78 + perp[1] * d * k - 9 * k,
         ];
-      const knee = [d * 1.4 * (1 - k) - ax * 0.38 + d * perp[0] * k, -24 - ay * 0.38 + d * perp[1] * k];
+      const knee = [
+        d * 1.4 * (1 - k) - ax * 0.38 + d * perp[0] * k,
+        -24 - ay * 0.38 + d * perp[1] * k,
+      ];
       stroke(knee, ankle, 12, skin);
       stroke([side * 9, h], knee, 17, ink);
       oval(...ankle, 12, 6, '#fff', ink, 3);
@@ -1138,7 +1177,7 @@ function sprite(p, project = proj) {
     }
     stroke([0, h], [bx, by], 41, base);
     line(0, h, bx, by, bright, 26);
-    txt('4', bx * 0.46, lerp(h, by, 0.46), 20, ink);
+    txt(String(p.n), bx * 0.46, lerp(h, by, 0.46), 20, ink);
     c.translate(...head);
     c.rotate(0.8 * v * k);
     oval(0, 0, 18, 17, skin, ink, 3);
@@ -1278,7 +1317,9 @@ function sprite(p, project = proj) {
       }
     }
     if (pose === 'serve') {
-      const lift = p.lift, load = p.load, hit = p.swing;
+      const lift = p.lift,
+        load = p.load,
+        hit = p.swing;
       if (d < 0) {
         b = [-41, neck + 30 - lift * 46 + hit * 40];
         e = [-31, neck + 30 - lift * 73 + hit * 87];
@@ -1344,7 +1385,13 @@ function sprite(p, project = proj) {
   );
   for (let d of [-1, 1]) line(dx + d * 10, neck + 1, dx + d * 22, neck + 6, bright, 5);
   line(-15, hip, 15, hip, bright, 3);
-  txt(String(p.n), dx * 0.66, (hip + neck) * 0.5 + 4, 26, lib || (rival && ch === 2) ? ink : '#fff');
+  txt(
+    String(p.n),
+    dx * 0.66,
+    (hip + neck) * 0.5 + 4,
+    26,
+    lib || (rival && ch === 2) ? ink : '#fff',
+  );
   if (knee || retreat) {
     arms(-1);
     arms(1);
@@ -1423,7 +1470,7 @@ function sprite(p, project = proj) {
     }
     line(-3, 14, 3, 14, ink, 1.5);
   }
-  if (p.n === 9) {
+  if (!rival && p.n === 11) {
     line(-18, 2, -5, 3, ink, 3);
     line(5, 3, 18, 2, ink, 3);
     if (front) {
@@ -1432,8 +1479,8 @@ function sprite(p, project = proj) {
       line(-2, 6, 2, 6, ink, 2);
     }
   }
-  if (p.n === 4) line(-27, 41, -22, 43, '#ffdc68', 5);
-  if (lib || p.n === 2) {
+  if (!rival && p.n === 4) line(-27, 41, -22, 43, '#ffdc68', 5);
+  if (lib) {
     line(-18, -5, 0, -9, bright, 4);
     line(0, -9, 18, -6, bright, 4);
   }
@@ -1579,7 +1626,7 @@ function firstBall() {
   openingName = name;
   spiker = hitter;
   land = [x + (rand() - 0.5) * 0.42, y + (rand() - 0.5) * 0.5, 0.74];
-  rallyLog.push({ kind: 'opening', text: rivalsShort[hitter] + '打来' + name + '，西谷主防。' });
+  rallyLog.push({ kind: 'opening', text: rivalsShort[hitter] + '打来' + name + '，' + homeShort[3] + '主防。' });
 }
 
 function windowSeconds(route, grade, clock) {
@@ -1594,7 +1641,7 @@ function prepareDefense(route) {
   const lane = rand() < 0.4 ? preferred : Math.floor(rand() * 3);
   marked = -1;
   if (previousShot && ai > 0) marked = previousShot[0] < -1.5 ? 0 : previousShot[0] > 1.5 ? 2 : 1;
-  const speed = [5.45, 5.05, 5.95];
+  const speed = opp.slice(3).map(p => p.speed);
   backPlan = speed.map((pace, i) => {
     const focus = i === lane;
     const deep = rand() < (focus ? 0.76 : 0.34);
@@ -1608,7 +1655,7 @@ function prepareDefense(route) {
     }
     const delay = 0.19 - ai * 0.023 - (focus ? 0.025 : 0) - (marked === i ? 0.025 : 0);
     const p = opp[i + 3];
-    return { x, y, start: [p.x, p.y], delay, speed: pace, arm: i === 2 ? 0.97 : 0.86 };
+    return { x, y, start: [p.x, p.y], delay, speed: pace, arm: p.reach };
   });
 }
 
@@ -1690,6 +1737,128 @@ function releaseLateBall() {
   smash([clamp(p.x, -4, 4), clamp(p.y, -8.4, -4.5)], true);
 }
 
+// ── src/rotation.js ──
+// 轮转位置按 1..6 排列。轮一次，原 2 号位变为 1 号位。战术槽位只负责移动和分工。
+const lineups = {
+  home: {
+    order: [9, 10, 3, 1, 11, 5],
+    libero: 4,
+    players: {
+      1: ['泽村', '泽村大地', '接应', 5.34, 1.13],
+      3: ['东峰', '东峰旭', '主攻', 5.06, 1.04],
+      4: ['西谷', '西谷夕', '自由人', 5.55, 1.2],
+      5: ['田中', '田中龙之介', '主攻', 5.25, 1.08],
+      9: ['影山', '影山飞雄', '二传', 5.12, 1.02],
+      10: ['日向', '日向翔阳', '副攻', 5.52, 0.98],
+      11: ['月岛', '月岛萤', '副攻', 4.86, 1.06],
+    },
+  },
+  away: {
+    order: [6, 1, 2, 4, 11, 5],
+    libero: 3,
+    players: {
+      1: ['黑尾', '黑尾铁朗', '副攻', 4.89, 0.88],
+      2: ['海', '海信行', '接应', 5.52, 0.94],
+      3: ['夜久', '夜久卫辅', '自由人', 5.95, 0.97],
+      4: ['山本', '山本猛虎', '主攻', 5.31, 0.86],
+      5: ['研磨', '孤爪研磨', '二传', 5.05, 0.86],
+      6: ['福永', '福永招平', '主攻', 5.45, 0.86],
+      11: ['列夫', '灰羽列夫', '副攻', 4.66, 0.91],
+    },
+  },
+};
+function rotation(side, round, serving) {
+  const { order, players, libero } = lineups[side];
+  if (!Number.isInteger(round) || round < 1 || round > 6) throw RangeError('轮次应为 1 至 6');
+  let bench = libero;
+  const positions = order.map((_, i) => {
+    const pos = i + 1,
+      front = pos >= 2 && pos <= 4;
+    let n = order[(i + round - 1) % 6];
+    if (!front && players[n][2] === '副攻' && !(pos === 1 && serving)) {
+      bench = n;
+      n = libero;
+    }
+    const [short, name, role, speed, reach] = players[n];
+    return { pos, front, n, short, name, role, speed, reach, lib: n === libero };
+  });
+  const find = (front, ...roles) =>
+    positions.find((p) => p.front === front && roles.includes(p.role));
+  const outside = find(false, '主攻'),
+    middle = find(false, '自由人', '副攻');
+  const guardLeft = side === 'home' && middle.lib;
+  const slots = [
+    find(true, '主攻'),
+    find(true, '副攻'),
+    find(true, '二传', '接应'),
+    guardLeft ? middle : outside,
+    find(false, '二传', '接应'),
+    guardLeft ? outside : middle,
+  ];
+  return {
+    side,
+    round,
+    serving,
+    bench,
+    positions,
+    slots,
+    server: serving ? slots.indexOf(positions[0]) : -1,
+    setter: slots.findIndex((p) => p.role === '二传'),
+  };
+}
+const selection = { home: 1, away: 0 }; // 0 表示接发开局在福永、研磨间抽取
+let homeSix, awaySix, near, far, homeShort, rivalsShort, routes, routeProfiles;
+const homeBase = [
+  [-3.3, 2.25],
+  [0, 1.65],
+  [3.32, 2.2],
+  [-2.1, 5.85],
+  [0.95, 3.8],
+  [1.94, 7.96],
+];
+const awayBase = [
+  [-3, -1.3],
+  [0, -1.1],
+  [3, -1.4],
+  [-3.8, -6],
+  [0, -7.6],
+  [3, -6.2],
+];
+const homeLabel = (i) => homeSix.slots[i].n + ' 号 ' + homeSix.slots[i].name;
+const attackerSlot = (i) => [0, 1, homeSix.setter === 2 ? 4 : 2, 5][i];
+const rearAttack = (i) => !homeSix.slots[attackerSlot(i)].front;
+const isTempo = (i) => homeSix.slots[attackerSlot(i)].n === 10;
+const routeX = (i) => [-3.12, 0, 3.12, 1.05][i];
+const routeY = (i) => (rearAttack(i) ? 3.42 : 1.08);
+const routePoint = (i) => [routeX(i), routeY(i), 3.23];
+const routeProfile = (i) => routeProfiles[i] || routeProfiles[0];
+const homeServer = () => homeSix.slots[homeSix.server];
+function arrange(mode, homeRound = selection.home, awayRound = selection.away || 1) {
+  homeSix = rotation('home', homeRound, mode === 'serve');
+  awaySix = rotation('away', awayRound, mode === 'receive');
+  near = homeBase.map((xy, i) => [...xy, homeSix.slots[i].n]);
+  far = awayBase.map((xy, i) => [...xy, awaySix.slots[i].n]);
+  homeShort = homeSix.slots.map((p) => p.short);
+  rivalsShort = awaySix.slots.map((p) => p.short);
+  routes = [
+    '四号位',
+    isTempo(1) ? '前排负节奏' : '三号位快攻',
+    rearAttack(2) ? '右翼后攻' : '二号位',
+    isTempo(3) ? '后排负节奏' : '后排强攻',
+  ];
+  routeProfiles = routes.map((label, i) => ({
+    name: homeShort[attackerSlot(i)] + (i === 0 ? '高球' : label),
+    focus: [
+      '留意' + rivalsShort[5] + '的纵深',
+      rivalsShort[1] + '中路拦网',
+      '看' + rivalsShort[3] + '是否压上',
+      '先看中路，再看两侧底角',
+    ][i],
+    blockAdjust: [0.02, 0.18, 0.05, -0.1][i],
+  }));
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = { rotation, lineups };
+
 // ── src/game.js ──
 const chapters = [
   {
@@ -1697,62 +1866,18 @@ const chapters = [
     name: '垃圾场决战 · 关键一分',
     start: [24, 24],
     line: '“球还没落地！”',
-    ally: '西谷夕 · 自由人',
-    end: '球落地的那一刻，日向已经冲到网前。乌野的下一球，会从这一拍留下的记忆开始。',
-    gain: '关键一分完成 · 记录黑尾的第一步，准备下一回合',
+    end: '球落地了。记住刚才打穿的那条线路。',
+    gain: '关键一分完成 · 记录对方中拦的第一步，准备下一回合',
   },
 ];
-const routes = ['四号位', '三号位快攻', '二号位', '后排·负节奏'],
-  ways = ['左路', '中路', '右路'],
+const ways = ['左路', '中路', '右路'],
   keys = ['A', 'S', 'D', 'F'];
-// 每条进攻拥有自己的节奏、音驹防守重点和回合反馈。
-const routeProfiles = [
-  {
-    name: '东峰调整攻',
-    focus: '留意夜久的纵深',
-    blockAdjust: 0.02,
-  },
-  {
-    name: '月岛三号位快攻',
-    focus: '黑尾中路拦网',
-    blockAdjust: 0.18,
-  },
-  {
-    name: '田中二号位',
-    focus: '看福永是否压上',
-    blockAdjust: 0.05,
-  },
-  {
-    name: '日向后排负节奏',
-    focus: '先看黑尾，再看两侧底角',
-    blockAdjust: -0.1,
-  },
-];
-const routeProfile = (i) => routeProfiles[i] || routeProfiles[0];
-const near = [
-  [-3.3, 2.25, 3],
-  [0, 1.65, 11],
-  [3.32, 2.2, 5],
-  [-2.1, 5.85, 4],
-  [0.95, 3.8, 9],
-  [1.94, 7.96, 10],
-];
-// 音驹这一分的六个场上槽位。中间前排固定是黑尾，后排右侧固定是夜久。
-// 这样拦网、后排救球和画面上的号码都引用同一组位置数据。
-const far = [
-  [-3, -1.3, 4],
-  [0, -1.1, 1],
-  [3, -1.4, 11],
-  [-3.8, -6, 6],
-  [0, -7.6, 5],
-  [3, -6.2, 3],
-];
 const guys = (arr, away) =>
   arr.map(([x, y, n], i) => ({
     x,
     y,
     n,
-    lib: i === (away ? 5 : 3),
+    ...(away ? awaySix : homeSix).slots[i],
     away,
     crouch: 0.3,
     jump: 0,
@@ -1760,12 +1885,6 @@ const guys = (arr, away) =>
     swing: 0,
     lean: 0,
   }));
-// 进攻选项与场上球员槽位一一对应。月岛负责三号位快攻，日向从后排启动。
-const attackerSlot = (i) => (i === 0 ? 0 : i === 1 ? 1 : i === 2 ? 2 : 5);
-// 日向从三米线后稍偏右启动，和月岛的中路快攻错开一个身位。
-const routeX = (i) => (i === 0 ? -3.12 : i === 1 ? 0 : i === 2 ? 3.12 : 1.05);
-const routeY = (i) => (i === 3 ? 3.42 : 1.08);
-const routePoint = (i) => [routeX(i), routeY(i), 3.23];
 let primed = false,
   quick = false,
   negative = false;
@@ -1917,7 +2036,8 @@ function score() {
   $('rival').textContent = chapters[ch].team;
   $('goal').textContent = Math.max(us, them) >= 24 ? (us === them ? '平分' : '局点') : '25 分';
 }
-function newGame(n) {
+function newGame(n, mode = 'rally', homeRound, awayRound) {
+  arrange(mode, homeRound, awayRound);
   stopDrill();
   stopped = false;
   ch = n;
@@ -2029,7 +2149,7 @@ function incoming() {
 }
 function setUp() {
   if (coverHit) {
-    setterSlot = 4;
+    setterSlot = homeSix.setter;
     receiveSlot = 3;
     guard.dive = null;
     decoy = false; // 佯攻只对当次传球有效，保护后重新组织
@@ -2049,9 +2169,13 @@ function setUp() {
   setterSlot = relay.setter;
   if (protection) {
     secondRead = clamp((coverX - pre) * 0.42, -1.25, 1.25);
-    lastDefense = '西谷把拦回球垫回了二传区';
-    rallyLog.push({ kind: 'cover', text: lastDefense + '，黑尾被迫重新判断。', tone: 'good' });
-    announce('西谷扑起！影山，第二拍！', 1.08);
+    lastDefense = homeShort[3] + '把拦回球垫回了二传区';
+    rallyLog.push({
+      kind: 'cover',
+      text: lastDefense + '，' + rivalsShort[1] + '被迫重新判断。',
+      tone: 'good',
+    });
+    announce(homeShort[3] + '扑起！影山，第二拍！', 1.08);
   } else {
     const verb = receiveSlot === 3 ? saveMove(land) : '补位';
     const label = relay.stretch
@@ -2075,13 +2199,19 @@ function setUp() {
   phaseTo('receive');
 }
 function canFake() {
-  return setterSlot === 4 && (pass === 3 || (ch > 0 && pass === 2));
+  return setterSlot === homeSix.setter && (pass === 3 || (ch > 0 && pass === 2));
 }
 function canNegative() {
-  return setterSlot === 4 && pass === 3;
+  return [1, 3].some((i) => isTempo(i) && availableAttack(i));
 }
 function availableAttack(i) {
-  return canAttack({ route: i, grade: pass, setter: setterSlot, decoy });
+  if (!Number.isInteger(i) || i < 0 || i > 3) return false;
+  const hitter = team[attackerSlot(i)];
+  return (
+    !hitter.lib &&
+    attackerSlot(i) !== setterSlot &&
+    canAttack({ route: i, grade: pass, setter: setterSlot, primary: homeSix.setter, decoy })
+  );
 }
 let decoyWorked = false;
 function fooled() {
@@ -2092,9 +2222,11 @@ function fake() {
   decoy = true;
   decoyWorked = streak < 2;
   sound(400, 0.14, 'sine', 760);
-  lastDefense = fooled() ? '黑尾被月岛的空跑牵制' : '黑尾没有跟跳，佯攻价值下降';
+  lastDefense = fooled()
+    ? rivalsShort[1] + '被' + homeShort[1] + '的空跑牵制'
+    : rivalsShort[1] + '没有跟跳，佯攻价值下降';
   rallyLog.push({ kind: 'decoy', text: lastDefense + '。', tone: fooled() ? 'good' : 'warn' });
-  announce(fooled() ? '月岛起跳牵制' : '黑尾没有跟跳！', 0.62);
+  announce(fooled() ? homeShort[1] + '起跳牵制' : rivalsShort[1] + '没有跟跳！', 0.62);
   ui();
 }
 const centerX = () => (fooled() ? 0 : read);
@@ -2102,12 +2234,12 @@ function blockPlan(i) {
   const previous = history.length ? history[history.length - 1] : -1;
   const second = coverHit && history.length > 0;
   if (i === 3) {
-    // 日向的后排负节奏从三米线后起跳。黑尾仍会读中路，但起跳晚半拍，
-    // 两侧更多交给后排防守，而不是把它当成三号位快攻处理。
+    // 后排进攻和中路快攻错开一个身位。
+    // 被佯攻带走的中拦留在原地，不能马上平移跟上后攻。
+    if (fooled()) return [-2.82, -0.62, 2.72];
     const late = second && previous !== i;
     return [-2.82, late ? 0.98 : 0.78, 2.72];
   }
-  const x = routeX(i);
   if (i === 1) {
     if (quick) return [-2.68, 1.35, 2.68];
     const inside = Math.abs(read) < 1.1;
@@ -2118,6 +2250,7 @@ function blockPlan(i) {
   const sign = i - 1,
     switchRoute = second && previous !== i;
   const follow =
+    (opp[1].n === 1 || pass < 3 || sign * read > 1) &&
     !fooled() &&
     sign * (read || secondRead) > -0.75 &&
     (pass < 3 || ch > 0 || sign * (read || secondRead) > 1 || switchRoute);
@@ -2133,12 +2266,12 @@ function choose(i) {
   if (phase !== 'set' || !availableAttack(i)) return;
   chosen = i;
   quick = primed && i === 1;
-  negative = i === 3;
+  negative = isTempo(i);
   primed = fooled();
   // 拦网人在出手前选位。压直线时露出斜线，收中路时边线留空。
   const wallShift = rand() * 1.58 - 0.79;
   blocks = blockPlan(i);
-  if ((i === 1 && !quick) || i === 3) blocks[1] += wallShift;
+  if ((i === 1 && !quick) || (i === 3 && !fooled())) blocks[1] += wallShift;
   if (i === 0 || i === 2) blocks[i] = (i - 1) * (3.18 + wallShift * 0.86);
   if ((i === 0 || i === 2) && Math.abs(blocks[i] - blocks[1]) < 0.76) {
     // 双人拦网两只手可以靠拢，身体不能重叠。
@@ -2152,7 +2285,7 @@ function choose(i) {
   rallyLog.push({
     kind: 'choice',
     text:
-      (decoy ? '月岛佯攻后，' : '') +
+      (decoy ? homeShort[1] + '佯攻后，' : '') +
       homeShort[setterSlot] +
       '选择' +
       rp.name +
@@ -2164,7 +2297,10 @@ function choose(i) {
   lastAttack = { route: i, pass, decoy, quick, negative, chain, protected: protectedOnce };
   if (coverHit) {
     const previous = history.length > 1 ? history[history.length - 2] : -1;
-    lastDefense = previous === i ? '黑尾记住了上一拍，提前合拢中路' : '黑尾被迫换位，后排重新补防';
+    lastDefense =
+      previous === i
+        ? rivalsShort[1] + '记住了上一拍，提前合拢中路'
+        : rivalsShort[1] + '被迫换位，后排重新补防';
     rallyLog.push({
       kind: 'read',
       text: lastDefense + '。',
@@ -2178,12 +2314,13 @@ function choose(i) {
   pop(0.65);
   fly(
     routePoint(i),
-    (i === 1 ? (quick ? 0.45 : 0.62) : i === 3 ? 0.52 : 1.13) + (pass === 1 ? 0.3 : 0),
+    (i === 1 ? (quick || negative ? 0.45 : 0.62) : i === 3 ? (negative ? 0.52 : 0.82) : 1.13) +
+      (pass === 1 ? 0.3 : 0),
     i === 1 ? 0.42 : i === 3 ? 0.56 : 1.32,
   );
   phaseTo('toss');
   announce(
-    i === 3
+    negative
       ? '负节奏启动！'
       : blockCount(i)
         ? blockCount(i) === 1
@@ -2210,7 +2347,9 @@ function shotInfo(dest, late = false) {
   const blocker =
     height < 3.18
       ? blocks.findIndex(
-          (b) => Math.abs(b - routeX(chosen)) < 1.04 && Math.abs(cross - b) < blockReach,
+          (b, j) =>
+            Math.abs(b - routeX(chosen)) < 1.04 &&
+            Math.abs(cross - b) < blockReach + (j === 1 && opp[1].n === 11 ? 0.06 : 0),
         )
       : -1;
   const blocked = blocker >= 0;
@@ -2278,8 +2417,8 @@ function smash(dest, late = false) {
             ? '压得太低！'
             : tip
               ? '轻吊越过拦网'
-              : chosen === 3
-                ? '日向在三米线后起跳！'
+              : rearAttack(chosen)
+                ? homeShort[attackerSlot(chosen)] + '在三米线后起跳！'
                 : '强扣穿过拦网',
     0.48,
   );
@@ -2309,10 +2448,14 @@ function protect() {
   coverCount++;
   pass = 1;
   pre = team[3].x;
-  lastDefense = '西谷进入保护动作';
-  rallyLog.push({ kind: 'cover', text: '西谷扑起拦回球，乌野获得第二次组织机会。', tone: 'good' });
+  lastDefense = homeShort[3] + '进入保护动作';
+  rallyLog.push({
+    kind: 'cover',
+    text: homeShort[3] + '扑起拦回球，乌野获得第二次组织机会。',
+    tone: 'good',
+  });
   sound(410, 0.1, 'triangle', 190);
-  announce('西谷扑起！', 0.65);
+  announce(homeShort[3] + '扑起！', 0.65);
   ui();
 }
 function impact() {
@@ -2359,23 +2502,23 @@ function impact() {
       finish(
         true,
         quick
-          ? '月岛快攻得分！“现在，影山。”'
+          ? homeShort[1] + '快攻得分！'
           : negative
-            ? '日向负节奏得分！“我从后排起跳！”'
+            ? '日向' + routes[chosen] + '得分！'
             : coverHit &&
                 history.length > 1 &&
                 history[history.length - 1] !== history[history.length - 2]
               ? tip
                 ? '换线后的轻吊落在防守身后。'
-                : '保护后改线成功，黑尾慢了半拍。'
+                : '保护后改线成功，对方慢了半拍。'
               : chosen === 0 && pass === 1 && !tip
-                ? '东峰拿下调整攻！“我说了，给我。”'
+                ? homeShort[0] + '拿下调整攻！'
                 : chosen === 2 && tip
-                  ? '田中藏腕轻吊，落在短区！'
+                  ? homeShort[attackerSlot(2)] + '藏腕轻吊，落在短区！'
                   : tip
                     ? '轻吊落在防守空当。'
                     : !blockCount(chosen)
-                      ? '空网得分！黑尾来不及回位。'
+                      ? '空网得分！对方来不及回位。'
                       : blockCount(chosen) === 2
                         ? '打穿双人拦网！'
                         : '绕过拦网，扣球落地！',
@@ -2490,6 +2633,7 @@ function tick(dt) {
           // 将最后不足一帧的助跑结算到出手时刻，预览与实击使用同一组站位。
           for (let i = 0; i < 3; i++) moveDefender(opp[i + 3], i);
           phaseTo('aim');
+          updatePlayers(0);
           trail = [];
         } else if (phase === 'spike') {
           updatePlayers(dt, inputDt);
@@ -2515,6 +2659,26 @@ function updatePlayers(dt, inputDt = dt) {
     p.y = lerp(p.y, y, 1 - Math.exp(-dt * k));
   }
   const attacking = ['toss', 'aim', 'spike'].includes(phase);
+  // 接应从后排起跳，主攻和副攻的后攻也必须留在三米线外。
+  function approach(p) {
+    const x = routeX(chosen),
+      y = routeY(chosen);
+    move(p, x, y, 9);
+    if (rearAttack(chosen)) p.y = Math.max(p.y, 3.18);
+    if (phase === 'aim') {
+      p.x = x;
+      p.y = y;
+    }
+    p.jump =
+      0.96 *
+      (phase === 'toss'
+        ? clamp((u - (negative ? 0.45 : 0.6)) * (negative ? 3.4 : 2.5))
+        : phase === 'aim'
+          ? 1
+          : clamp(1 - t * 2.55));
+    p.pose = 'hit';
+    p.swing = phase === 'spike' ? 1 : phase === 'aim' ? 0.72 : 0.22;
+  }
   for (const p of [...team, ...opp]) {
     p.crouch = 0.26 + 0.045 * Math.sin(time * 3 + p.n);
     p.jump = 0;
@@ -2580,20 +2744,15 @@ function updatePlayers(dt, inputDt = dt) {
         q.crouch = 0.94;
         q.lean = clamp((land[0] - q.x) * 1.3, -1, 1) * (1 - t / 0.32);
       } else if (attacking && i === attackerSlot(chosen)) {
-        move(q, routeX(i), routeY(i), 9);
-        q.jump =
-          0.96 *
-          (phase === 'toss'
-            ? clamp((u - (i === 3 ? 0.45 : 0.6)) * (i === 3 ? 3.4 : 2.5))
-            : phase === 'aim'
-              ? i === 3
-                ? 0.92
-                : 1
-              : clamp(1 - t * 2.55));
-        q.pose = 'hit';
-        q.swing = phase === 'spike' ? 1 : phase === 'aim' ? 0.72 : 0.22;
+        approach(q);
       } else {
-        move(q, near[i][0], i === 1 && phase === 'set' && !decoy ? 2.55 : near[i][1]);
+        // 中路接应时稍向左拉开，让玩家能看到网对面的中拦。
+        const spread = i === 1 && !decoy && ['ready', 'receive', 'set'].includes(phase);
+        move(
+          q,
+          spread ? -0.84 : near[i][0],
+          i === 1 && phase === 'set' && !decoy ? 2.55 : near[i][1],
+        );
         if (decoy && i === 1 && phase === 'set') {
           q.jump = 0.77;
           q.pose = 'hit';
@@ -2604,7 +2763,7 @@ function updatePlayers(dt, inputDt = dt) {
       if (attacking) moveDefender(p, i - 3);
       else if (incomingServe && chain === 1 && phase === 'receive')
         runTo(p, far[i][0], far[i][1], 5.6, dt);
-      else move(p, ...far[i]);
+      else move(p, far[i][0], far[i][1]);
       if (i === 3 && (phase === 'cover' || (phase === 'receive' && coverHit))) {
         if (coverHit) {
           q.pose = 'dig';
@@ -2627,26 +2786,26 @@ function updatePlayers(dt, inputDt = dt) {
         q.backstep = clamp((land[1] - q.y - 0.46) * 3) * (1 - t / 0.32);
         q.lunge = clamp((Math.hypot(q.x - land[0], q.y - land[1]) - 0.73) * 2.4) * (1 - t / 0.32);
       } else if (attacking && attackerSlot(chosen) === i) {
-        move(q, routeX(chosen), routeY(chosen), 9);
-        q.jump =
-          0.96 *
-          (phase === 'toss'
-            ? clamp((u - (chosen === 3 ? 0.45 : 0.6)) * (chosen === 3 ? 3.4 : 2.5))
-            : phase === 'aim'
-              ? chosen === 3
-                ? 0.92
-                : 1
-              : clamp(1 - t * 2.55));
-        q.pose = 'hit';
-        q.swing = phase === 'spike' ? 1 : phase === 'aim' ? 0.72 : 0.22;
-      } else if (i === 4 && setterSlot !== 4 && ['receive', 'set'].includes(phase)) {
+        approach(q);
+      } else if (
+        i === homeSix.setter &&
+        setterSlot !== homeSix.setter &&
+        ['receive', 'set'].includes(phase)
+      ) {
         runTo(q, relay?.target[0] < 0 ? 0.86 : -0.38, 4.72, 5.8, dt);
         q.crouch = 0.52;
       } else if (i === setterSlot && ['receive', 'set'].includes(phase)) {
         followPass(q, dt, u);
+      } else if (i === 4 && attacking && chosen === 3) {
+        // 传球后让出后攻的助跑通道和屏幕上的击球轮廓。
+        runTo(q, 2.12, 2.48, 5.7, dt);
+      } else if (i === 5 && q.n === 10 && ['receive', 'set'].includes(phase) && !relay?.stretch) {
+        runTo(q, 1.66, 5.69, q.speed, dt);
       } else if (phase === 'receive' && relay?.stretch && i === 5) {
         runTo(q, relay.target[0] * 0.39 + 0.88, Math.min(8.1, relay.target[1] + 1.15), 5.7, dt);
         q.crouch = 0.62;
+      } else if (i === 4 && homeSix.setter === 2 && ['receive', 'set'].includes(phase)) {
+        runTo(q, 3.15, 4.5, 5.6, dt);
       } else runTo(q, near[i][0], near[i][1], 5.6, dt);
     }
   }
@@ -2687,7 +2846,7 @@ function resetGuard() {
   releaseKeys();
   guard.dive = null;
   guard.stride = 0;
-  setterSlot = 4;
+  setterSlot = homeSix.setter;
   receiveSlot = 3;
 }
 function steering() {
@@ -2706,7 +2865,7 @@ function steering() {
   return [0, 0, 0];
 }
 const running = () => held.size > 0 || !!guard.dest || Math.hypot(guard.vx, guard.vy) > 0.5;
-const assistedReach = () => 1.2;
+const assistedReach = () => team[3].reach;
 const courtLimit = { side: 5.95, front: 0.46, back: 9.68 };
 function chasePoint(x, y) {
   return [clamp(x, -courtLimit.side, courtLimit.side), clamp(y, courtLimit.front, courtLimit.back)];
@@ -2804,7 +2963,7 @@ function beginDive(saved) {
     scale,
     extended,
     side: Math.abs(x) > 0.68,
-    recovery: extended ? 1.15 : 0.92,
+    recovery: (extended ? 1.15 : 0.92) + (p.lib ? 0 : 0.11),
   };
   guard.dest = null;
   guard.queued = null;
@@ -2833,7 +2992,7 @@ function platform() {
     p = team[3];
   if (!d) return [p.x, p.y, assistedReach()];
   const ext = clamp(d.age / 0.21) * clamp((0.78 - d.age) / 0.22);
-  const arm = (d.extended ? 1.31 : 0.95) * ext * d.scale;
+  const arm = (p.lib ? 1 : 0.86) * (d.extended ? 1.31 : 0.95) * ext * d.scale;
   return [
     p.x + d.x * arm,
     p.y + d.y * arm,
@@ -2868,7 +3027,7 @@ function stepGuard(dt) {
   const d = g.dive;
   if (d) {
     // 先蹬地加速，随后减速滑行。按累计位移积分，避免帧率改变扑救距离。
-    const slide = (t) => 1.55 * (1 - (1 - clamp(t / 0.55)) ** 2);
+    const slide = (t) => (p.lib ? 1.55 : 1.39) * (1 - (1 - clamp(t / 0.55)) ** 2);
     const delta = (slide(d.age + dt) - slide(d.age)) * d.scale;
     p.x += d.x * delta;
     p.y += d.y * delta;
@@ -2888,7 +3047,7 @@ function stepGuard(dt) {
     }
   } else {
     const [x, y, dist] = guide(...steering());
-    const speed = Math.min(5.55, Math.sqrt(44 * dist), dist / Math.max(dt, 0.001));
+    const speed = Math.min(p.speed, Math.sqrt(44 * dist), dist / Math.max(dt, 0.001));
     const dx = x * speed - g.vx,
       dy = y * speed - g.vy;
     const f = Math.min(1, ((dist ? 32 : tuningNow().brake) * dt) / (Math.hypot(dx, dy) || 1));
@@ -2928,7 +3087,7 @@ function stepGuard(dt) {
 function receiveBall(slot, grade, label) {
   if (slot === 3 && guard.dive?.extended) grade = 1;
   receiveSlot = slot;
-  setterSlot = slot === 4 ? 1 : 4;
+  setterSlot = slot === homeSix.setter ? 1 : homeSix.setter;
   pass = grade;
   const who = homeShort[slot],
     verb = slot === 3 ? saveMove(land) : '补位接起';
@@ -2957,13 +3116,13 @@ function missDig(label, slot) {
     : slot !== 3
       ? homeShort[slot] + '补位慢了一步'
       : !d
-        ? '西谷没赶到，' + advice
+        ? homeShort[3] + '没赶到，' + advice
         : d.age > 0.6
-          ? '西谷扑早了，还没能起身'
+          ? homeShort[3] + '扑早了，还没能起身'
           : d.age < 0.1
-            ? '西谷起扑太晚'
+            ? homeShort[3] + '起扑太晚'
             : d.x * dx + d.y * dy < 0
-              ? '西谷扑过了，试着晚一点起扑'
+              ? homeShort[3] + '扑过了，试着晚一点起扑'
               : '球从手边滑过，先' + direction + '跑一步';
   why = label + '，' + reason + '。';
   if (counter) counter.defense = { kind: 'kill', text: why };
@@ -3001,7 +3160,9 @@ function planReceive(protection) {
     const x = clamp(ball[0] * 0.64 + dx * 0.63, -4.85, 4.85);
     target = [
       x,
-      deep ? clamp(ball[1] - 0.88 + dy * 0.36, 4.7, 8.25) : clamp(ball[1] + 0.54 + dy * 0.27, 1.1, 4.65),
+      deep
+        ? clamp(ball[1] - 0.88 + dy * 0.36, 4.7, 8.25)
+        : clamp(ball[1] + 0.54 + dy * 0.27, 1.1, 4.65),
       1.82,
     ];
     h = 1.03;
@@ -3028,15 +3189,18 @@ function planReceive(protection) {
     duration = 1.1;
   }
   const distance = (i) => Math.hypot(team[i].x - target[0], team[i].y - target[1]);
-  const travel = (i) => distance(i) / (i === 4 ? 7.6 : 6.7);
-  let setter = receiveSlot === 4 ? 1 : 4;
+  const travel = (i) => distance(i) / (i === homeSix.setter ? 7.6 : 6.7);
+  let setter = receiveSlot === homeSix.setter ? 1 : homeSix.setter;
   if (stretch) {
-    // 左前救回的短球，月岛已经面向来球，影山需要先转身再横穿。
+    // 左前救回的短球，前排副攻已经面向来球，影山需要先转身再横穿。
     const frontLeft = target[0] < -1.5 && target[1] < 3.1;
-    const cost = (i) => travel(i) + (i === 4 ? (frontLeft ? 0.15 : 0) : i === 1 && frontLeft ? 0 : 0.09);
-    setter = [4, 1, 5].filter((i) => i !== receiveSlot).sort((a, b) => cost(a) - cost(b))[0];
+    const cost = (i) =>
+      travel(i) + (i === homeSix.setter ? (frontLeft ? 0.15 : 0) : i === 1 && frontLeft ? 0 : 0.09);
+    setter = [homeSix.setter, 1, 5]
+      .filter((i) => i !== receiveSlot)
+      .sort((a, b) => cost(a) - cost(b))[0];
   }
-  const backup = setter !== 4;
+  const backup = setter !== homeSix.setter;
   const chasing = stretch || distance(setter) > 3.45;
   const label = homeShort[setter] + (backup ? '补传' : chasing ? '追球' : '组织');
   duration = Math.max(
@@ -3049,7 +3213,7 @@ function planReceive(protection) {
 function followPass(q, dt, u) {
   const target = phase === 'set' ? ball : flight.b;
   const dist = Math.hypot(target[0] - q.x, target[1] - q.y);
-  const speed = setterSlot === 4 ? 7.6 : 6.7;
+  const speed = setterSlot === homeSix.setter ? 7.6 : 6.7;
   runTo(q, target[0], target[1], speed, dt);
   if (dist > 0.26) {
     q.step = Math.sin(time * 23);
@@ -3081,12 +3245,34 @@ function relayCue(ground) {
 
 // ── src/counter.js ──
 // 乌野视角，负 y 是音驹半场。槽位始终引用 far / near 的同一套号码。
-const rivalsShort = ['山本', '黑尾', '列夫', '福永', '研磨', '夜久'];
-const homeShort = ['东峰', '月岛', '田中', '西谷', '影山', '日向'];
+// 按线路选择攻手。研磨完成一传时由接应海信行补传，副攻仍可参与快攻。
+const rivalSetter = (first) => (first === awaySix.setter ? 6 - awaySix.setter : awaySix.setter);
+function rivalRoute(route) {
+  const r = { ...route };
+  if (r.id === 'kenma') r.attacker = awaySix.setter;
+  if (r.id === 'rightHigh' && awaySix.setter === 2) {
+    r.attacker = 4;
+    r.contact = [3.05, -3.48, 3.12];
+    r.arc = 0.52;
+  }
+  const action = {
+    wing: '强攻',
+    middle: '快攻',
+    pipe: '后排斜线',
+    kenma: '二次吊球',
+    free: '送机会球',
+    rightHigh: r.attacker === 4 ? '右翼后攻' : '右翼调整攻',
+  };
+  r.name = rivalsShort[r.attacker] + action[r.id];
+  if (r.id === 'middle' && opp[1].n === 11) {
+    r.contact = [0.58, -0.83, 3.37];
+    r.pace = 0.62;
+  }
+  return r;
+}
 const counterRoutes = [
   {
-    id: 'yamamoto',
-    name: '山本强攻',
+    id: 'wing',
     attacker: 0,
     lane: 0,
     contact: [-3.23, -1.02, 3.18],
@@ -3100,9 +3286,8 @@ const counterRoutes = [
     ],
   },
   {
-    id: 'lev',
-    name: '列夫快攻',
-    attacker: 2,
+    id: 'middle',
+    attacker: 1,
     lane: 1,
     contact: [0.58, -0.83, 3.26],
     set: 0.52,
@@ -3115,8 +3300,7 @@ const counterRoutes = [
     ],
   },
   {
-    id: 'fukunaga',
-    name: '福永后排斜线',
+    id: 'pipe',
     attacker: 3,
     lane: 2,
     contact: [2.12, -3.45, 3.21],
@@ -3131,7 +3315,6 @@ const counterRoutes = [
   },
   {
     id: 'kenma',
-    name: '研磨二次吊球',
     attacker: 4,
     lane: 1,
     arc: 1.37,
@@ -3144,7 +3327,6 @@ const counterRoutes = [
   },
   {
     id: 'free',
-    name: '山本送机会球',
     attacker: 0,
     lane: 0,
     contact: [-2.74, -3.82, 2.12],
@@ -3169,8 +3351,8 @@ function weighted(items, weight) {
 function startCounter(serveQuality) {
   const fromServe = serveQuality !== undefined;
   const first = fromServe ? shot.idx : shot.idx + 3,
-    passer = first === 4 ? 1 : 4;
-  // 越接近防守边缘，越难控制一传。研磨接起时由黑尾接管第二球。
+    passer = rivalSetter(first);
+  // 越接近防守边缘，越难控制一传。研磨接起时由海信行接管第二球。
   const quality =
     serveQuality ??
     clamp(
@@ -3200,7 +3382,7 @@ function startCounter(serveQuality) {
     (quality < 0.22 ? '极限救起' : '一传' + passGrade(quality)) +
     '，' +
     rivalsShort[passer] +
-    (passer === 1 ? '补传' : '组织') +
+    (passer !== awaySix.setter ? '补传' : '组织') +
     '。';
   rallyLog.push({ kind: 'defense', text: lastDefense, tone: 'warn' });
   chain++;
@@ -3234,29 +3416,34 @@ function startCounter(serveQuality) {
 // 二传触球前的最后一步决定路线，但到出手才公开战术。
 function readCounterRoute() {
   const { quality: q, passer, setter, previous, first } = counter;
+  const pool = [...counterRoutes, rightHigh]
+    .map(rivalRoute)
+    .filter((r) => (r.id === 'kenma' ? passer === awaySix.setter : r.attacker !== passer));
   const available = counter.fromServe
-    ? [...counterRoutes, rightHigh].filter((r) => counter.pressure.options.includes(r.id))
-    : counterRoutes.filter((r) => {
+    ? pool.filter((r) => counter.pressure.options.includes(r.id))
+    : pool.filter((r) => {
         if (q < 0.22) return r.id === 'free';
         if (r.id === 'free') return false;
-        if (r.id === 'kenma') return passer === 4 && setter[1] <= -3.15;
-        if (r.id === 'lev') return q >= 0.62 && setter[1] > -3;
-        if (r.id === 'fukunaga') return q >= 0.36 && first !== 3;
+        if (r.id === 'rightHigh') return !drill && (r.attacker !== 4 || (q >= 0.47 && first !== 4));
+        if (r.id === 'kenma')
+          return passer === awaySix.setter && (opp[passer].front || setter[1] <= -3.15);
+        if (r.id === 'middle') return q >= 0.62 && setter[1] > -3;
+        if (r.id === 'pipe') return q >= 0.36 && first !== 3;
         return true;
       });
-  if (drill?.feed) return counterRoutes.find((r) => r.id === drill.feed.route);
+  if (drill?.feed) return pool.find((r) => r.id === drill.feed.route);
   return weighted(available, (r) => {
     const fit = {
-      yamamoto: 1.5 - q,
-      lev: 1.65 * q,
+      wing: 1.5 - q,
+      middle: 1.65 * q,
       rightHigh: 0.72,
-      fukunaga: 1.08,
-      kenma: 1.5,
+      pipe: 1.08,
+      kenma: opp[passer].front && setter[1] > -3 ? 0.48 : 1.5,
       free: 1,
     }[r.id];
     const space = Math.max(...r.zones.map(zoneGap));
     const facing = Math.abs(team[1].x - (r.contact || setter)[0]) < 1.15;
-    if (prefs.ai === 0) return fit * (r.id === 'kenma' || r.id === 'lev' ? 0.55 : 1);
+    if (prefs.ai === 0) return fit * (r.id === 'kenma' || r.id === 'middle' ? 0.55 : 1);
     const sharp = prefs.ai === 2;
     return (
       fit *
@@ -3272,8 +3459,8 @@ function chooseCounterRoute() {
   Object.assign(counter, route);
   counter.contacts.push(passer);
   if (route.id === 'kenma') counter.contact = [...setter];
-  if (route.id === 'yamamoto' && (q < 0.47 || counter.pressure?.backup)) {
-    counter.name = '山本调整攻';
+  if (route.id === 'wing' && (q < 0.47 || counter.pressure?.backup)) {
+    counter.name = rivalsShort[0] + '调整攻';
     counter.set = 1.18;
   }
   if (counter.pressure?.restricted && route.id !== 'free') {
@@ -3286,7 +3473,9 @@ function chooseCounterRoute() {
     kind: 'counter',
     text:
       route.id === 'kenma'
-        ? '研磨在三米线后直接吊向短区。'
+        ? opp[passer].front && setter[1] > -3
+          ? '研磨在网口直接吊短。'
+          : '研磨在三米线后直接吊向短区。'
         : rivalsShort[passer] + '传球，' + counter.name + '。',
     tone: 'warn',
   });
@@ -3295,11 +3484,17 @@ function chooseCounterRoute() {
     launchCounter();
     return;
   }
+  // 一传偏出或攻手刚参与防守时，给他足够的助跑时间。
+  const hitter = opp[counter.attacker];
+  counter.set = Math.max(
+    counter.set,
+    Math.hypot(hitter.x - counter.contact[0], hitter.y - counter.contact[1]) / 6.85 + 0.04,
+  );
   planBlock();
   fly(
     counter.contact,
     counter.set,
-    route.id === 'lev' ? 0.33 : route.id === 'fukunaga' ? 0.69 : 0.94,
+    route.id === 'middle' ? 0.33 : route.id === 'pipe' ? 0.69 : 0.94,
   );
   phaseTo('counterSet');
 }
@@ -3320,10 +3515,13 @@ function planBlock() {
     return;
   }
   if (!blockable() || drill?.feed) return;
-  const middle = r.id === 'lev',
+  const middle = r.id === 'middle',
     wing = r.lane;
   const prepared = r.pressure?.restricted;
-  const readDelay = (0.08 + rand() * 0.14 + r.quality * 0.05) * (prepared ? 0.38 : 1);
+  const readDelay =
+    (team[1].n === 11 ? 0.82 : 1) *
+    (0.08 + rand() * 0.14 + r.quality * 0.05) *
+    (prepared ? 0.38 : 1);
   const center = middle ? 0.49 : wing === 0 ? -2.62 : r.id === 'rightHigh' ? 2.51 : 1.02;
   const timing = (rand() - 0.47) * (prepared ? 0.13 : 0.27);
   function assign(i, x, delay) {
@@ -3332,7 +3530,7 @@ function planBlock() {
       i,
       x: x + (rand() - 0.5) * (prepared ? 0.23 : 0.42),
       delay,
-      peak: r.set + (r.id === 'fukunaga' ? 0.33 : 0.17) + lag,
+      peak: r.set + (r.id === 'pipe' ? 0.33 : 0.17) + lag,
     });
   }
   assign(1, center, readDelay);
@@ -3341,10 +3539,10 @@ function planBlock() {
 }
 // 每行是左后、左前、左中接缝、中路、右侧的底权重。空当、手位再修正。
 const placement = {
-  yamamoto: [34, 9, 23, 17, 17],
+  wing: [34, 9, 23, 17, 17],
   rightHigh: [32, 12, 20, 16, 20],
-  lev: [30, 19, 22, 14, 15],
-  fukunaga: [37, 7, 26, 16, 14],
+  middle: [30, 19, 22, 14, 15],
+  pipe: [37, 7, 26, 16, 14],
   kenma: [6, 46, 18, 17, 13],
   free: [32, 11, 20, 19, 18],
 };
@@ -3358,7 +3556,7 @@ function pickTarget(r) {
     return;
   }
   const soft = r.id === 'kenma',
-    quick = r.id === 'lev';
+    quick = r.id === 'middle';
   const zones = [
     [-3.28, quick ? 5.32 : 7.14],
     [-2.55, soft ? 1.86 : 2.53],
@@ -3390,7 +3588,7 @@ function pickTarget(r) {
     r.pace *= 0.76;
   }
   if (r.short && blockable()) {
-    r.name = rivalsShort[r.attacker] + (r.id === 'lev' ? '快攻 · 轻拍' : '收力吊短');
+    r.name = rivalsShort[r.attacker] + (r.id === 'middle' ? '快攻 · 轻拍' : '收力吊短');
     r.pace = 0.89;
   }
   if (index === 1 && (quick || soft) && r.target[0] < -2.56) {
@@ -3399,7 +3597,10 @@ function pickTarget(r) {
   }
   if (soft && index === 0) r.name = '研磨二次推后场';
   if ((r.short && blockable()) || soft)
-    rallyLog.at(-1).text = (soft ? '三米线后，' : rivalsShort[r.passer] + '传球，') + r.name + '。';
+    rallyLog.at(-1).text =
+      (soft ? (r.contact[1] < -3 ? '三米线后，' : '网口，') : rivalsShort[r.passer] + '传球，') +
+      r.name +
+      '。';
 }
 function launchCounter() {
   const r = counter;
@@ -3427,7 +3628,7 @@ function counterCross() {
     .map(({ i }) => {
       const p = team[i],
         gap = Math.abs(p.x - ball[0]);
-      const reach = 2.27 + p.jump * (i === 1 ? 1.05 : 0.98);
+      const reach = 2.27 + p.jump * (i === 1 ? (p.n === 11 ? 1.13 : 1.05) : 0.98);
       return { i, gap, margin: reach - ball[2], ready: p.y < 0.73 && p.jump > 0.4 };
     })
     .filter((h) => h.ready && h.gap < 0.435 && h.margin > -0.025);
@@ -3505,7 +3706,7 @@ function finishCounterDig() {
   if (r.owner !== 3) {
     const p = team[r.owner],
       dist = Math.hypot(p.x - ball[0], p.y - ball[1]);
-    if (dist < 0.9) {
+    if (dist < p.reach * 0.88) {
       const quality = dist > 0.58 || r.reach > 0.93 ? 1 : dist < 0.32 && r.reach < 0.68 ? 3 : 2;
       receiveBall(r.owner, quality, r.name);
       return;
@@ -3595,39 +3796,31 @@ function updateCounterPlayers(dt, u) {
       const load = setting ? clamp(1 - (flight.d - t) / 0.39) : clamp(1 - after / 0.34);
       const tap = r.short || soft;
       p.swing = setting ? (tap ? 0.23 + 0.51 * load : 0.16 + 0.84 * load ** 3) : 1;
-      p.windup = setting && !tap ? Math.sin(load * PI) * (r.id === 'yamamoto' ? 1 : 0.68) : 0;
+      p.windup = setting && !tap ? Math.sin(load * PI) * (r.id === 'wing' ? 1 : 0.68) : 0;
       p.wrist = tap ? load : 0;
       p.lean =
-        (r.id === 'fukunaga'
-          ? -0.66
-          : r.id === 'yamamoto'
-            ? 0.34
-            : r.id === 'lev'
-              ? -0.16
-              : -0.26) * load;
-      if (r.id === 'lev' && setting) p.jump = 1.02 * clamp(1 - (flight.d - t) / 0.36);
-      if (r.id === 'fukunaga' && setting) p.step = Math.sin(u * PI * 4) * (1 - p.jump);
+        (r.id === 'pipe' ? -0.66 : r.id === 'wing' ? 0.34 : r.id === 'middle' ? -0.16 : -0.26) *
+        load;
+      if (r.id === 'middle' && setting) p.jump = 1.02 * clamp(1 - (flight.d - t) / 0.36);
+      if (r.id === 'pipe' && setting) p.step = Math.sin(u * PI * 4) * (1 - p.jump);
       continue;
     }
     let xy = reading ? attackPrep[i] : cover[i];
     if (reading && i === 3 && r.first === 3) xy = cover[3];
-    if (reading && i === 2 && u > 0.72 && (!r.fromServe || r.pressure.quick)) xy = [2.55, -1.61];
-    if (reading && i === 1 && u > 0.54) xy = [-1.18, -0.68];
+    if (reading && i === 2 && u > 0.72) xy = [2.84, -1.95];
+    if (reading && i === 1 && u > 0.54) xy = [-0.58, -0.98];
     if (setting && i === r.passer && t < 0.28) {
       p.pose = 'set';
       p.crouch = 0.05;
       continue;
     }
-    if (setting && i === 2 && r.id !== 'lev' && t < 0.44 && (!r.fromServe || r.pressure.quick)) {
-      xy = [0.76, -1.1];
+    if (setting && i === 1 && r.id !== 'middle' && t < 0.44 && (!r.fromServe || r.pressure.quick)) {
+      xy = [0.45, -1.1];
       p.pose = 'hit';
       p.swing = 0.33;
       p.jump = 0.69 * Math.sin((PI * t) / 0.44);
     }
-    if (setting && i === 1 && r.passer !== 1 && t < 0.41 && !r.pressure?.restricted) {
-      p.pose = 'hit';
-      p.jump = 0.49 * Math.sin((PI * t) / 0.41);
-    }
+    if (reading && r.plan?.id === 'rightHigh' && i === r.plan.attacker) xy = [3.08, -4.13];
     if (!reading && i === 5) xy = [r.contact[0] * 0.49, -4.66];
     runTo(p, ...xy, prepSpeed(i), dt);
   }
@@ -3673,7 +3866,7 @@ function updateCounterPlayers(dt, u) {
     }
     if (back && r.owner === i) {
       const delay = front ? 0.16 : 0.13,
-        speed = front ? 5.12 : 5.42;
+        speed = p.speed;
       if (t > delay) {
         [x, y] = r.target;
         if (r.reach == null) r.reach = Math.hypot(x - p.x, y - p.y) / (speed * (flight.d - delay));
@@ -3731,7 +3924,7 @@ function stopDrill() {
 }
 function startDrill(kind) {
   wake();
-  newGame(0);
+  newGame(0, 'drill', 1, 1);
   drill = { kind, no: 0, results: [], saved: 0, perfect: 0, dives: 0 };
   document.querySelector('.score').hidden = true;
   $('practiceScore').hidden = false;
@@ -3751,7 +3944,7 @@ function drillFeed(kind, i) {
       [-5.68, 3.13],
       [-4.23, 9.55],
     ];
-    return { x: -2.82, y: 5.65, route: 'yamamoto', pace: 0.84 - i * 0.032, deflect: outside[i] };
+    return { x: -2.82, y: 5.65, route: 'wing', pace: 0.84 - i * 0.032, deflect: outside[i] };
   }
   if (kind >= 3) return null;
   const basic = [
@@ -3792,7 +3985,7 @@ function drillFeed(kind, i) {
   ];
   const [x, y] = [basic, depth, dives][kind][i];
   const route =
-    kind === 0 ? 'free' : y < 3 ? (i % 2 ? 'kenma' : 'lev') : i % 2 ? 'yamamoto' : 'fukunaga';
+    kind === 0 ? 'free' : y < 3 ? (i % 2 ? 'kenma' : 'middle') : i % 2 ? 'wing' : 'pipe';
   return { x, y, route, pace: kind === 0 ? 1.24 : kind === 1 ? 0.94 : 0.78 };
 }
 function serveDrill() {
@@ -3806,7 +3999,7 @@ function serveDrill() {
   const route = d.feed?.route;
   // 同一轮中福永参与后排进攻时，由夜久完成一传。
   const first = route ? 5 : [3, 4, 5][Math.floor(rand() * 3)],
-    passer = first === 4 ? 1 : 4;
+    passer = rivalSetter(first);
   const quality = route ? 0.86 : 0.16 + 0.83 * rand();
   const deep = route === 'kenma' || (!route && (quality < 0.47 || rand() < 0.4));
   const setter = [1.46, deep ? -3.68 : -1.68, 2.31];
@@ -3979,16 +4172,17 @@ function drillUI() {
 }
 
 // ── src/reception.js ──
-// 顺序与 opp 一致。反应时间含转身，前排只负责能退到的短球。
-// speed 米/秒，delay 秒，arm 米，control 是接球控制修正。
-const receptionSkills = [
-  { speed: 4.45, delay: 0.27, arm: 0.84, control: -0.04 }, // 山本
-  { speed: 4.05, delay: 0.3, arm: 0.88, control: -0.07 }, // 黑尾
-  { speed: 3.85, delay: 0.34, arm: 0.95, control: -0.16 }, // 列夫
-  { speed: 5.55, delay: 0.18, arm: 0.88, control: 0.01 }, // 福永
-  { speed: 4.85, delay: 0.16, arm: 0.81, control: 0.0 }, // 研磨
-  { speed: 6.0, delay: 0.15, arm: 1.0, control: 0.095 }, // 夜久
-];
+// 接发能力跟随球员号码，前排需要转身才能覆盖网前短球。
+function receptionSkill(p) {
+  const front = p.front;
+  const control = { 1: -0.07, 2: 0.065, 3: 0.095, 4: 0, 5: 0, 6: 0.01, 11: -0.16 }[p.n];
+  return {
+    speed: p.speed + (front ? -0.84 : p.lib ? 0.05 : p.n === 5 ? -0.2 : 0.1),
+    delay: front ? (p.role === '副攻' ? 0.3 : 0.27) : p.lib ? 0.15 : p.n === 5 ? 0.16 : 0.18,
+    arm: p.lib ? 1 : p.n === 5 ? 0.81 : p.n === 6 ? 0.88 : p.reach,
+    control: control - (front && p.role !== '副攻' ? 0.04 : 0),
+  };
+}
 
 function readReception(end, arc, duration) {
   const { touch, fraction } = interceptPoint(end, arc);
@@ -4000,7 +4194,7 @@ function readReception(end, arc, duration) {
   const speed = Math.hypot(ball[0] - end[0], ball[1] - end[1]) / duration;
   const force = clamp((speed - 14) / 8);
   const plans = opp.map((p, i) => {
-    const skill = receptionSkills[i];
+    const skill = receptionSkill(p);
     const dx = touch[0] - p.x,
       dy = touch[1] - p.y;
     const dist = Math.hypot(dx, dy);
@@ -4049,7 +4243,7 @@ function readReception(end, arc, duration) {
   const body = clamp(1 - Math.abs(p.dx) / 0.55) * clamp(1 - Math.abs(p.dy) / 1.4);
   const quality = clamp(
     0.99 +
-      receptionSkills[lead].control -
+      receptionSkill(opp[lead]).control -
       0.39 * p.cost -
       (0.1 + 0.09 * force) * rushed -
       0.085 * lateral -
@@ -4089,10 +4283,9 @@ function readReception(end, arc, duration) {
   };
 }
 
-// 列夫来不及跑中路快攻时，还可以留在右翼打高球。仅用于发球后的第一次组织。
+// 接应前排打右翼高球，后排从三米线后起跳。
 const rightHigh = {
   id: 'rightHigh',
-  name: '列夫右翼调整攻',
   attacker: 2,
   lane: 2,
   contact: [3.15, -1.09, 3.08],
@@ -4118,7 +4311,7 @@ const prepSpeed = (i) => (i === 3 ? 6.45 : 5.4);
 // 只用接发时已经发生的移动和预计的一传飞行时间判断。未选择具体进攻路线。
 function planServeOffense(r, passTime) {
   const { first, passer, quality: q, setter } = r;
-  const backup = passer === 1;
+  const backup = passer !== awaySix.setter;
   const recovery = 0.22 + clamp((0.18 - shot.settle) / 0.29) * 0.43 + (opp[first].dive || 0) * 0.28;
   const travel = Math.hypot(opp[passer].x - setter[0], opp[passer].y - setter[1]) / 6.35;
   const spare = passTime - travel;
@@ -4135,49 +4328,52 @@ function planServeOffense(r, passTime) {
     setter[1] > -3 &&
     q >= (backup ? 0.78 : 0.62) &&
     spare >= (backup ? 0.43 : 0.21) &&
-    ready(2, 0.29);
+    ready(1, 0.29);
   const options = [];
   if (!emergency) {
-    if (ready(0, 0.12)) options.push('yamamoto');
-    if (quick) options.push('lev');
-    if (!highOnly && !backup && first !== 3 && ready(3, 0.07)) options.push('fukunaga');
-    if (!highOnly && !backup && setter[1] <= -3.15 && spare >= 0.21) options.push('kenma');
-    if (!quick && ready(2, 0.2) && (!highOnly || q >= 0.37 || !options.length))
+    // 接发换位时，边攻手还可以利用高球的飞行时间完成最后两步助跑。
+    if (ready(0, backup ? -0.38 : -0.22)) options.push('wing');
+    if (quick) options.push('middle');
+    if (!highOnly && !backup && first !== 3 && ready(3, 0.07)) options.push('pipe');
+    if (!highOnly && !backup && (opp[passer].front || setter[1] <= -3.15) && spare >= 0.21)
+      options.push('kenma');
+    const right = 6 - awaySix.setter;
+    if (
+      !backup &&
+      !quick &&
+      ready(right, 0.2) &&
+      (right === 2 || (!highOnly && first !== right)) &&
+      (!highOnly || q >= 0.37 || !options.length)
+    )
       options.push('rightHigh');
   }
   if (!options.length) options.push('free');
   const free = options[0] === 'free';
   const pin =
-    options.length === 1
-      ? options[0] === 'yamamoto'
-        ? -1
-        : options[0] === 'rightHigh'
-          ? 1
-          : 0
-      : 0;
+    options.length === 1 ? (options[0] === 'wing' ? -1 : options[0] === 'rightHigh' ? 1 : 0) : 0;
   const restricted = free || highOnly || !!pin;
   const reason = free
     ? '发球破攻 · 只能送机会球'
     : pin
-      ? '发球破攻 · 月岛提前并拦'
+      ? '发球破攻 · ' + homeShort[1] + '提前并拦'
       : highOnly
         ? '发球破攻 · 只剩两翼高球'
         : backup
           ? quick
-            ? '黑尾补传 · 仍能打快球'
-            : '黑尾补传 · 快攻受限'
+            ? '海补传 · 仍能打快球'
+            : '海补传 · 快攻受限'
           : !quick
-            ? '列夫快攻受限'
+            ? rivalsShort[1] + '快攻受限'
             : first === 3
-              ? '福永接发 · 后攻受限'
+              ? rivalsShort[3] + '接发 · 后攻受限'
               : '音驹仍能打快攻';
   const hint = free
     ? '后排准备接机会球，组织反击。'
     : pin
-      ? '月岛向' + (pin < 0 ? '左' : '右') + '翼并拦，注意短球和打手变线。'
+      ? homeShort[1] + '向' + (pin < 0 ? '左' : '右') + '翼并拦，注意短球和打手变线。'
       : highOnly
-        ? '盯住两翼的高球，西谷守好左侧。'
-        : '观察攻手助跑，西谷守好左半场。';
+        ? '盯住两翼的高球，' + homeShort[3] + '守好左侧。'
+        : '观察攻手助跑，' + homeShort[3] + '守好左半场。';
   return {
     options,
     quick,
@@ -4221,7 +4417,7 @@ const smoothServe = (u) => clamp(u) ** 2 * (3 - 2 * clamp(u));
 
 function beginServe(retry = false, practice = null) {
   const old = retry && serve;
-  newGame(0);
+  newGame(0, 'serve', practice ? 1 : selection.home, practice ? 1 : selection.away || 1);
   round = 1;
   // 清掉首页山本的起跳姿势，恢复六人的正常接发站位。
   opp = guys(far, true);
@@ -4246,8 +4442,14 @@ function beginServe(retry = false, practice = null) {
     // 后排站得越深，同侧前排越往后帮接短球。
     opp[i - 3].y += 0.32 * (opp[i].y + (i === 4 ? 6.7 : 5.49));
   }
-  Object.assign(team[4], { x: -0.65, y: 11.9 });
+  // 接发方按轮转顺序站定。发球离手后才向战术位置移动。
+  const bases = opp.map((p) => [p.x, p.y]);
+  for (const p of opp) {
+    const column = [0, 3, 0, 1, 2, 5, 4][p.pos];
+    [p.x, p.y] = bases[column];
+  }
   Object.assign(team[5], { x: 1.7, y: 6.65 });
+  Object.assign(team[homeSix.server], { x: -0.65, y: 11.9 });
   team[1].x = -0.72;
   ball = [-0.9, 11.66, 1.12];
   if (practice) prepareServiceTask(practice, old);
@@ -4256,7 +4458,7 @@ function beginServe(retry = false, practice = null) {
 }
 
 function serveUI() {
-  const label = 'SERVE   /   09  影山飞雄     ·     ' + serveStyle();
+  const label = 'SERVE   /   ' + homeLabel(homeSix.server) + '   ·   ' + serveStyle();
   if (phase === 'serveAim') {
     info(
       label,
@@ -4288,7 +4490,7 @@ function serveUI() {
     info(
       label,
       serve.feedback,
-      serve.practice ? '观察接发人和二传的选择。' : '观察音驹一传，准备接管西谷。',
+      serve.practice ? '观察接发人和二传的选择。' : '观察音驹一传，准备接管' + homeShort[3] + '。',
       '',
     );
   }
@@ -4353,7 +4555,7 @@ function resetToss() {
   serve.mapDrag = null;
   if (phase !== 'serveToss' || serve.release !== null) return;
   serve.input = null;
-  Object.assign(team[4], { x: -0.65, y: 11.9, jump: 0 });
+  Object.assign(team[homeSix.server], { x: -0.65, y: 11.9, jump: 0 });
   phaseTo('serveAim');
 }
 
@@ -4411,7 +4613,7 @@ function strikeServe() {
   rallyLog.push({
     kind: 'serve',
     text:
-      '影山' +
+      homeServer().short +
       s.feedback +
       '，瞄准' +
       ways[laneOf(s.target[0])] +
@@ -4462,7 +4664,7 @@ function tickServe(dt) {
     if (s.result !== 'pass' && s.result !== 'ace') runTo(opp[i], far[i][0], far[i][1], 1.85, dt);
     runTo(team[i], near[i][0], 1.5, 2.3, dt);
   }
-  const p = team[4];
+  const p = team[homeSix.server];
   p.x = -0.55;
   p.y = 8.53 - Math.min(age, 0.34) * 1.8;
   p.jump = 0.91 * (1 - clamp(age / 0.34) ** 2);
@@ -4704,12 +4906,12 @@ function serveCloseup(project, wide) {
   const x = 196 + jump * 123,
     y = 872 - jump * 102 + 14 * Math.sin(age * 17) * load * (1 - jump);
   const f = 3.66 - wind * 0.43;
-  const entry = project(team[4].x, team[4].y, team[4].jump);
+  const entry = project(team[homeSix.server].x, team[homeSix.server].y, team[homeSix.server].jump);
   if (side > 0 || wide > 0) {
     c.save();
     c.globalAlpha = lerp(side, 1, wide);
     const srv = {
-      ...team[4],
+      ...team[homeSix.server],
       pose: 'serve',
       lift: rise,
       load,
@@ -4718,7 +4920,7 @@ function serveCloseup(project, wide) {
       crouch: 0.13 + 0.31 * Math.sin(load * PI),
       step: Math.sin(age * 17) * load * (1 - jump),
     };
-    const blend = wide > 0.82 ? team[4] : srv;
+    const blend = wide > 0.82 ? team[homeSix.server] : srv;
     sprite(blend, () => [
       lerp(x - (1 - side) * 300, entry[0], wide),
       lerp(y, entry[1], wide),
@@ -4847,7 +5049,7 @@ function drawServe() {
   if (wide === 1) c.drawImage(net, 0, 0, W, H);
   else serveNet(project);
   team
-    .filter((p, i) => i !== 4)
+    .filter((p, i) => i !== homeSix.server)
     .sort((a, b) => a.y - b.y)
     .forEach(player);
   serveCloseup(project, wide);
@@ -4857,9 +5059,11 @@ function drawServe() {
     serveAimMarker(u, v, k * (serve.power ? 0.61 : 0.45), Math.max(7, k * 0.14));
     serveRadar();
     if (serve.practice) serviceProgress();
-    box(28, 24, 270, 87, '#081931ef', 14);
-    txt('09    /    影山飞雄', 48, 50, 18, mint, 'left');
+    box(28, 24, 270, team[3].lib ? 87 : 121, '#081931ef', 14);
+    txt(homeLabel(homeSix.server) + '发球', 48, 50, 18, mint, 'left');
     txt(serve.first ? '第一人称   ·   持球' : '低位肩后   ·   瞄准', 48, 82, 21, 'white', 'left');
+    if (!team[3].lib)
+      txt('西谷场下 · 主控 ' + team[3].n + ' 号' + team[3].short, 48, 118, 17, yellow, 'left');
     const edge = Math.min(4.5 - Math.abs(serve.target[0]), 9 + serve.target[1]);
     const msg = serve.float
       ? '跳飘球   /   低抛，过网后横向飘移'
@@ -4890,7 +5094,7 @@ function drawServe() {
 const matchServes = [];
 const serviceTasks = [
   ['定点落区', '把球发进金色方框，按未被接起时的预计落点计分。'],
-  ['追发研磨', '让 5 号研磨接第一球，迫使黑尾补传。'],
+  ['追发研磨', '让 5 号研磨接第一球，迫使海信行补传。'],
   ['发球破攻', '迫使对手只能打调整攻、送机会球，或直接得分。'],
 ];
 const trainingZones = [
@@ -5024,7 +5228,7 @@ function recordService(r) {
     drift: s.drift,
     receiver: r ? rivalsShort[r.first] : '',
     grade: r ? passGrade(r.quality) : '',
-    backup: r?.passer === 1,
+    backup: !!r && r.passer !== awaySix.setter,
     restricted: !!r?.pressure.restricted,
     quick: !!r?.pressure.quick,
     free: !!r?.pressure.free,
@@ -5065,8 +5269,8 @@ function serviceAdvice(row) {
   if (row.hit)
     return row.backup
       ? row.quick
-        ? '黑尾赶到了传球点，列夫仍能打快攻。'
-        : '黑尾被迫补传，列夫的快攻受到限制。'
+        ? '海赶到了传球点，副攻仍能打快攻。'
+        : '海被迫补传，中路快攻受到限制。'
       : '达成目标！试试用另一种发球方式。';
   if (serve.zone) {
     const dx = serve.zone[0] - row.x,
@@ -5215,7 +5419,7 @@ function serviceReport(match = false) {
     ['界内率', Math.round((100 * count('valid')) / n) + '%'],
     ['直接得分', count('ace')],
     ['破攻', count('restricted')],
-    ['黑尾补传', count('backup')],
+    ['海补传', count('backup')],
     ['机会球', count('free')],
   ];
   const format = (items) =>
@@ -5312,11 +5516,13 @@ const serveZones = [
   ['右后深球', 2.48, 8.35, [7, 11, 9]],
 ];
 function beginIncomingServe() {
-  newGame(0);
+  const roundAway = selection.away || (rand() < 0.53 ? 1 : 6);
+  newGame(0, 'receive', selection.home, roundAway);
   round = chain = 1;
   opp = guys(far, true);
-  const server = rand() < 0.53 ? 3 : 4;
-  const style = server === 3 ? (rand() < 0.71 ? 1 : 0) : rand() < 0.65 ? 2 : 0;
+  const server = awaySix.server;
+  const strong = [6, 4, 11].includes(opp[server].n);
+  const style = strong ? (rand() < 0.71 ? 1 : 0) : rand() < 0.65 ? 2 : 0;
   const power = style === 1;
   const x = server === 3 ? -2.07 : -0.96;
   const s = (incomingServe = {
@@ -5332,19 +5538,27 @@ function beginIncomingServe() {
     marker: null,
   });
   Object.assign(opp[server], { x, y: s.launch });
-  Object.assign(opp[server === 3 ? 4 : 3], { x: server === 3 ? 0.35 : -3.16, y: -5.86 });
-  Object.assign(opp[5], { x: 3.15, y: -6.65 });
+  const others = [3, 4, 5].filter((i) => i !== server);
+  Object.assign(opp[others[0]], { x: -2.65, y: -5.94 });
+  Object.assign(opp[others[1]], { x: 2.85, y: -6.42 });
   for (let i = 0; i < 3; i++) Object.assign(opp[i], { x: (i - 1) * 3.18, y: -1.15 });
-  // 影山从后排插上，西谷负责左半场和中间接缝。田中、日向分守右侧前后。
-  const bases = [
-    [-3.68, 2.7],
-    [-0.26, 1.52],
-    [3.08, 3.65],
-    [-1.94, 5.68],
-    [0.82, 4.25],
-    [2.08, 6.82],
-  ];
-  team.forEach((p, i) => Object.assign(p, { x: bases[i][0], y: bases[i][1] }));
+  // 按接发时的轮转位置排两行。西谷靠左，其他后排随轮次错开。
+  const guardPos = team[3].pos;
+  const xs =
+    guardPos === 5
+      ? [-1.94, 1.76, 3.34]
+      : guardPos === 6
+        ? [-3.61, -1.94, 2.45]
+        : [-3.82, -2.63, -1.12];
+  for (const q of team) {
+    if (q.front) {
+      q.x = (3 - q.pos) * 3.22;
+      q.y = q.pos === 2 ? 3.49 : q.role === '副攻' ? 1.55 : 2.36;
+    } else {
+      q.x = xs[[5, 6, 1].indexOf(q.pos)];
+      q.y = q.lib ? 5.68 : q.role === '二传' ? 4.25 : 6.62;
+    }
+  }
   pre = team[3].x;
   phaseTo('oppToss');
   updateServeFormation(0, 0);
@@ -5400,7 +5614,12 @@ function launchIncomingServe() {
     lerp(ball[1], depth, f),
     ball[2] * (1 - f) + 4 * s.arc * f * (1 - f),
   ];
-  s.owner = x > 1 ? (y < 6 ? 2 : 5) : 3;
+  // 右路优先让能赶上的非二传队员接，避免由已经转到前排的二传固定主接。
+  const cost = (i) =>
+    Math.hypot(team[i].x - px, team[i].y - land[1]) / team[i].speed +
+    (i === homeSix.setter ? 0.24 : 0) +
+    (team[i].role === '副攻' ? 0.09 : 0);
+  s.owner = x > 1 ? [0, 1, 2, 4, 5].sort((a, b) => cost(a) - cost(b))[0] : 3;
   s.before = [px, land[1]];
   s.marker = s.fault ? null : [...s.before];
   s.read = false;
@@ -5453,7 +5672,7 @@ function tickIncomingServe() {
   const grade =
     who === 3
       ? passQuality(land)
-      : gradePass({ distance: gap, radius: 1.06, speed: s.speed || 0, limits: tuningNow() });
+      : gradePass({ distance: gap, radius: p.reach, speed: s.speed || 0, limits: tuningNow() });
   s.grade = who === 3 && guard.dive?.extended && grade ? 1 : grade;
   if (!grade) return missDig(s.name + '发球得分', who);
   receiveBall(who, grade, '发球');
@@ -5499,6 +5718,17 @@ function updateServeFormation(dt, inputDt) {
     for (let i = 0; i < 6; i++) if (i !== s.server) runTo(opp[i], far[i][0], far[i][1], 3.8, dt);
   }
   stepGuard(inputDt);
+  if (windup) {
+    // 发球触球前保持接发次序，触球后解除预站位限制。
+    const line = [5, 6, 1].map((pos) => team.find((q) => q.pos === pos));
+    const col = line.indexOf(team[3]);
+    team[3].x = clamp(
+      team[3].x,
+      col ? line[col - 1].x + 0.48 : -4.28,
+      col < 2 ? line[col + 1].x - 0.48 : 4.28,
+    );
+    team[3].y = clamp(team[3].y, team.find((q) => q.pos === 4 - col).y + 0.55, 8.8);
+  }
   for (const i of [0, 1, 2, 4, 5]) {
     const q = team[i];
     q.crouch = i === 2 || i === 5 ? 0.65 : 0.39;
@@ -5515,7 +5745,7 @@ function updateServeFormation(dt, inputDt) {
           q,
           lerp(aim[0], s.partnerStart[0], ratio),
           lerp(aim[1], s.partnerStart[1], ratio),
-          5.3,
+          q.speed,
           dt,
         );
       }
@@ -5528,15 +5758,18 @@ function updateServeFormation(dt, inputDt) {
     } else {
       // 短球让出通道，接缝球让出中路。影山提前向网口插上。
       const shortLeft = s.owner === 3 && land[1] < 4.8 && land[0] < -2;
-      const dest = [
-        shortLeft ? [-4.33, 1.68] : [-3.8, 3.2],
-        [-0.55, 1.23],
-        [3.63, 2.64],
-        null,
-        [1.18, 1.2],
-        [2.03, 6.65],
-      ][i];
-      runTo(q, ...dest, i === 4 ? 5.7 : 3.55, dt);
+      const dest =
+        i === homeSix.setter
+          ? [1.18, 1.2]
+          : [
+              shortLeft ? [-4.33, 1.68] : [-3.8, 3.2],
+              [-0.55, 1.23],
+              [3.63, 2.64],
+              null,
+              [2.72, 4.63],
+              [2.03, 6.65],
+            ][i];
+      runTo(q, ...dest, i === homeSix.setter ? 5.7 : 4.8, dt);
     }
     if (Math.hypot(q.x - x, q.y - y) > 0.003) q.step = Math.sin(time * 21);
   }
@@ -5617,7 +5850,7 @@ function receivingHud() {
   box(1157, 24, 255, 112, '#09182af2', 14);
   txt('乌野接发   /   04 西谷', 1177, 53, 18, mint, 'left');
   if (s.called) {
-    const [a, b] = proj(team[4].x, team[4].y);
+    const [a, b] = proj(team[homeSix.setter].x, team[homeSix.setter].y);
     const camera = receivingCamera();
     tag(
       camera.x + camera.scale * a + 89,
@@ -5652,6 +5885,134 @@ function receivingHud() {
     );
 }
 
+// ── src/rotation-panel.js ──
+// 只在首页提交新阵容，比赛中只读，不重置回合、发球瞄准或随机种子。
+let rotationDraft;
+const openingModes = { rally: '关键一分', serve: '乌野发球', receive: '乌野接发' };
+function rotationPanel(draft) {
+  const edit = phase === 'ready';
+  rotationDraft = draft || { ...selection, mode: 'rally' };
+  const d = rotationDraft;
+  const home = edit ? rotation('home', d.home, d.mode === 'serve') : homeSix;
+  const away = edit ? rotation('away', d.away || 1, d.mode === 'receive') : awaySix;
+  function option(key, text, picked) {
+    return '<button data-do="rot-' + key + '" aria-pressed="' + picked + '">' + text + '</button>';
+  }
+  function sideCard(s, label) {
+    const ours = s.side === 'home';
+    const db = lineups[s.side];
+    const choices = db.order
+      .map((n, i) =>
+        option(
+          s.side + '-' + (i + 1),
+          'R' + (i + 1) + '<small>' + db.players[n][0] + '</small>',
+          d[s.side] === i + 1,
+        ),
+      )
+      .join('');
+    const cells = [4, 3, 2, 5, 6, 1]
+      .map((pos) => {
+        const p = s.positions[pos - 1];
+        const badge = s.serving && pos === 1 ? '发球' : p.role;
+        const mark = ours && p === s.slots[3] ? ' controlled' : p.lib ? ' libero' : '';
+        return (
+          '<div class="rot-cell' +
+          mark +
+          '"><small>' +
+          pos +
+          ' 位 · ' +
+          badge +
+          '</small><b>' +
+          p.n +
+          ' ' +
+          p.short +
+          '</b></div>'
+        );
+      })
+      .join('');
+    const replacement =
+      s.bench === db.libero
+        ? db.players[s.bench][0] + '暂离场，副攻留场发球'
+        : db.players[db.libero][0] + '替下' + db.players[s.bench][0];
+    const random = edit && !ours && !d.away && d.mode === 'receive';
+    return (
+      '<section class="rot-card"><div class="rot-head"><strong>' +
+      label +
+      '　' +
+      (random ? '随机 · 预览 R1' : 'R' + s.round) +
+      '</strong>' +
+      (edit && !ours ? option('away-0', '自动', d.away === 0) : '') +
+      '</div>' +
+      (edit ? '<div class="rot-options">' + choices + '</div>' : '') +
+      '<div class="rot-grid">' +
+      cells +
+      '</div><div class="rot-bench">' +
+      replacement +
+      (ours ? '　·　主控 ' + s.slots[3].short : '　·　中拦 ' + s.slots[1].short) +
+      '</div></section>'
+    );
+  }
+  const modes = edit
+    ? '<div class="rot-modes">' +
+      Object.entries(openingModes)
+        .map(([key, title]) => option('mode-' + key, title, key === d.mode))
+        .join('') +
+      '</div>'
+    : '';
+  const action = home.slots[5].n === 10 ? 'F 日向后排负节奏' : 'F ' + home.slots[5].short + '后攻';
+  const tip =
+    'A ' +
+    home.slots[0].short +
+    '左翼　 S ' +
+    home.slots[1].short +
+    (home.slots[1].n === 10 ? '负节奏' : '快攻') +
+    '　 D 泽村' +
+    (home.setter === 2 ? '后攻' : '右翼') +
+    '　 ' +
+    action;
+  panel(
+    edit ? '选择开局与轮次' : '本分站位',
+    '<div class="rot-board">' +
+      modes +
+      '<div class="rot-note">两队均从本方底线看向球网。上排为前排，下排为后排，发球后球员会换到战术位置。</div>' +
+      '<div class="rot-pair">' +
+      sideCard(home, '乌野') +
+      sideCard(away, '音驹') +
+      '</div>' +
+      '<div class="rot-play">' +
+      tip +
+      '</div><div class="rot-note">' +
+      (edit
+        ? '轮次下方是该轮发球人。音驹自动档在接发模式随机选福永或研磨，其余开局用 R1。'
+        : '当前回合锁定阵容。回到首页后按 L 可选其他轮次。') +
+      '</div></div>',
+    edit
+      ? [
+          ['rot-start', '开始 · ' + openingModes[d.mode]],
+          ['rot-apply', '应用轮次，回首页'],
+          ['resume', '取消'],
+        ]
+      : [['resume', '回到球场']],
+  );
+}
+function rotationAction(key) {
+  if (phase !== 'ready' || !rotationDraft) return;
+  const [, field, value] = key.split('-');
+  const d = rotationDraft;
+  if (field === 'start' || field === 'apply') {
+    selection.home = d.home;
+    selection.away = d.away;
+    closePanel();
+    if (field === 'start' && d.mode === 'serve') return beginServe();
+    if (field === 'start' && d.mode === 'receive') return beginIncomingServe();
+    newGame(0);
+    if (field === 'start') startPlay();
+    return;
+  }
+  d[field] = field === 'mode' ? value : Number(value);
+  rotationPanel(d);
+}
+
 // ── src/controls.js ──
 function btn(key, label, sub = '', cls = '', disabled = false) {
   return (
@@ -5677,27 +6038,26 @@ function info(en, title, hint, html) {
 }
 function setButtons() {
   const labels = [
-    pass === 1 ? '东峰 · 调整攻' : '东峰 · 高球',
-    '月岛 · 快攻',
-    '田中 · 背传',
-    '日向 · 负节奏',
+    homeShort[0] + (pass === 1 ? ' · 调整攻' : ' · 高球'),
+    homeShort[1] + (isTempo(1) ? ' · 负节奏' : ' · 快攻'),
+    homeShort[attackerSlot(2)] + (rearAttack(2) ? ' · 后攻' : pass === 1 ? ' · 调整攻' : ' · 背传'),
+    homeShort[5] + (isTempo(3) ? ' · 负节奏' : ' · 强攻'),
   ];
   return (
     keys
       .map((k, i) => {
         const disabled = !availableAttack(i);
         if (attackerSlot(i) === setterSlot) labels[i] = homeShort[setterSlot] + ' · 补传中';
-        else if (i === 2 && (setterSlot !== 4 || pass === 1)) labels[i] = '田中 · 调整攻';
         const cls = i === 1 && decoy ? 'lit' : '';
         return btn(
           k,
-          ['四号位', '三号位', '二号位', '后排'][i],
+          ['四号位', '三号位', rearAttack(2) ? '右后排' : '二号位', '后排'][i],
           labels[i],
           cls + ' attack-key',
           disabled,
         );
       })
-      .join('') + btn('Q', '月岛佯攻', '', 'extra', !canFake() || decoy)
+      .join('') + btn('Q', homeShort[1] + '佯攻', '', 'extra', !canFake() || decoy)
   );
 }
 function guardUI(title, hint) {
@@ -5708,9 +6068,11 @@ function guardUI(title, hint) {
         (k) => '<kbd id="key' + k + '" class="' + (held.has(k) ? 'down' : '') + '">' + k + '</kbd>',
       )
       .join('') +
-    '</span><span>移动西谷<small>也可点击或拖动我方场地</small></span></div>';
+    '</span><span>移动' +
+    homeShort[3] +
+    '<small>也可点击或拖动我方场地</small></span></div>';
   info(
-    'DEFENSE   /   04  西谷夕',
+    'DEFENSE   /   ' + homeLabel(3),
     title,
     hint,
     walk +
@@ -5740,13 +6102,18 @@ function ui() {
       break;
     case 'ready':
       info(
-        'CHAPTER  01   /   乌野高中 × 音驹高中',
+        '乌野 R' + homeSix.round + '   /   ' + homeShort[1] + '前排   ·   L 切换轮次',
         cp.name,
         '点击紫色菱形或用 WASD 跑位，见金色对勾松手。',
         btn('T', '防守专项', '6 组训练', 'training') +
           btn('F', '发球专项', '3 组训练', 'training') +
-          btn('R', '影山发球', '三种发球', 'focus') +
-          btn('E', '乌野接发', '音驹发球', 'focus') +
+          btn(
+            'R',
+            lineups.home.players[lineups.home.order[selection.home - 1]][0] + '发球',
+            '乌野 R' + selection.home,
+            'focus',
+          ) +
+          btn('E', '乌野接发', selection.away ? '音驹 R' + selection.away : '音驹随机', 'focus') +
           btn(' ', '关键一分  ›', '', 'gold single'),
       );
       break;
@@ -5756,50 +6123,48 @@ function ui() {
       break;
     case 'read':
     case 'dig':
-      guardUI('移动西谷，接起第一球', 'W 向前，S 后退。追紫色菱形，见金色对勾松手。');
+      guardUI(
+        '移动' + homeShort[3] + '，接起第一球',
+        'W 向前，S 后退。追紫色菱形，见金色对勾松手。',
+      );
       break;
     case 'receive':
       info(
-        coverHit ? 'CONTINUE   /   西谷保护成功' : 'TRANSITION   /   由守转攻',
+        coverHit ? 'CONTINUE   /   ' + homeShort[3] + '保护成功' : 'TRANSITION   /   由守转攻',
         homeShort[receiveSlot] + '救起 · ' + relay.label,
         coverHit
-          ? '黑尾记住了上一拍，试试换线。'
+          ? rivalsShort[1] + '记住了上一拍，试试换线。'
           : relay.stretch
             ? '球偏出二传区，' + homeShort[setterSlot] + '正在追第二球。'
             : relay.backup
               ? '影山接了第一球，准备两翼进攻。'
               : pass === 1
                 ? '一传离网，准备两翼调整攻。'
-                : '观察网对面 1 号黑尾的第一步。',
+                : '观察对面 ' + opp[1].n + ' 号' + rivalsShort[1] + '的第一步。',
         '',
       );
       break;
     case 'set':
       info(
-        '02   /   SET    ·    ' +
-          (setterSlot === 1
-            ? '11 号 月岛萤'
-            : setterSlot === 5
-              ? '10 号 日向翔阳'
-              : '9 号 影山飞雄'),
-        setterSlot !== 4
+        '02   /   SET    ·    ' + homeLabel(setterSlot),
+        setterSlot !== homeSix.setter
           ? homeShort[setterSlot] + '补传，选一侧拉开'
           : decoy
-            ? '月岛已经起跳，选一侧拉开'
-            : '读黑尾的脚，选择传球点',
-        setterSlot !== 4
-          ? homeShort[receiveSlot] + '接了第一球，东峰和田中准备起跳。'
+            ? homeShort[1] + '已起跳，传两翼或后排'
+            : '读' + rivalsShort[1] + '的脚，选择传球点',
+        setterSlot !== homeSix.setter
+          ? homeShort[receiveSlot] + '接了第一球，' + homeShort[0] + '和泽村准备起跳。'
           : coverHit && lastDefense
             ? lastDefense + '。'
             : decoy
               ? fooled()
-                ? '黑尾跟跳了，观察两边的单人拦网。'
+                ? rivalsShort[1] + '跟跳了，试试 F 的' + homeShort[5] + '后攻。'
                 : '连续佯攻被识破，换到弱侧。'
               : pass === 1
                 ? '一传离网，只能给两翼调整球。'
                 : canFake()
-                  ? '按 Q 让月岛空跑，牵制黑尾。'
-                  : '半到位球，快攻可用，负节奏暂不可用。',
+                  ? '按 Q 让' + homeShort[1] + '空跑，牵制' + rivalsShort[1] + '。'
+                  : '半到位球，可传中路，F 后攻暂不可用。',
         setButtons(),
       );
       break;
@@ -5808,18 +6173,17 @@ function ui() {
       break;
     case 'aim':
       info(
-        '03   /   ATTACK    ·    ' +
-          ['3 号 东峰旭', '11 号 月岛萤', '5 号 田中龙之介', '10 号 日向翔阳'][chosen],
+        '03   /   ATTACK    ·    ' + homeLabel(attackerSlot(chosen)),
         tip
           ? '轻吊 · 观察前排身后的空当'
-          : chosen === 3
+          : negative
             ? '负节奏 · 点击音驹半场落球'
             : '强扣 · 点击音驹半场落球',
         previewAttack()
           ? tip
             ? '黄虚线指向预计截球点。试试后排身前的空当。'
             : '红线受阻，黄线能被接起，青线是空当。'
-          : '观察黑尾的手和音驹后排的站位。白线只显示球路。',
+          : '观察' + rivalsShort[1] + '的手和后排站位。白线只显示球路。',
         '<span class="aim-hint">点击落点 · A / S / D 打深 · W 轻吊</span>',
       );
       break;
@@ -5844,7 +6208,7 @@ function ui() {
           (r.fromServe ? passGrade(r.quality) : '救起') +
           ' · ' +
           rivalsShort[r.passer] +
-          (r.passer === 1 ? '补传' : '组织')
+          (r.passer !== awaySix.setter ? '补传' : '组织')
         : back
           ? r.readout + ' · ' + homeShort[r.owner] + '主防'
           : r.name;
@@ -5871,7 +6235,7 @@ function ui() {
       break;
     case 'cover':
       info(
-        'SAVE   /   4 号 西谷夕',
+        'SAVE   /   ' + homeLabel(3),
         '极限保护！',
         '每分一次。扑起拦回球，重新组织两翼进攻。',
         btn(' ', coverHit ? '已扑救' : '扑救！', '', 'gold single', coverHit),
@@ -5947,9 +6311,9 @@ function recap() {
     ? '本回合主攻　<strong>' +
       route.name +
       '</strong>　' +
-      (lastAttack.decoy ? '月岛佯攻已使用' : '没有使用佯攻')
+      (lastAttack.decoy ? homeShort[1] + '佯攻已使用' : '没有使用佯攻')
     : serve
-      ? '本回合从影山发球开始'
+      ? '本回合从' + homeServer().short + '发球开始'
       : incomingServe
         ? '本回合从音驹' + incomingServe.name + '发球开始'
         : '本回合在接球阶段结束';
@@ -5957,7 +6321,8 @@ function recap() {
     ? '<p>末次反击　<strong>' +
       counter.name +
       '</strong>　' +
-      (counter.defense?.text || (counter.passer === 1 ? '黑尾完成补传' : '研磨完成组织')) +
+      (counter.defense?.text ||
+        (counter.passer !== awaySix.setter ? '海完成补传' : '研磨完成组织')) +
       '</p>'
     : '';
   panel(
@@ -5987,7 +6352,7 @@ function recap() {
           ? serve.feedback
           : won
             ? cp.end
-            : '西谷把球捡起来。“再来一次。看清黑尾的脚。”') +
+            : homeShort[3] + '把球捡起来。“再来一次。看清对方的脚。”') +
       '</p><p><strong>' +
       (incomingServe && !lastAttack
         ? incomingServe.fault
@@ -5995,7 +6360,7 @@ function recap() {
           : '接发提示 · 看准主接人。跳飘球过网后，跟着实圈微调。'
         : serve && !lastAttack
           ? serve.result === 'pass'
-            ? '盯住对方一传，接发后立即控制西谷。'
+            ? '盯住对方一传，接发后立即控制' + homeShort[3] + '。'
             : why
           : won
             ? cp.gain
@@ -6064,9 +6429,9 @@ function pause() {
 function help() {
   panel(
     '打好这一分',
-    '<p><strong>E　乌野接发</strong>　用 WASD 或鼠标移动西谷。虚圈预判，实圈接球，跳飘球过网后会变线。蓝圈由队友接，影山跑向网前。结算按 E 再接。</p>' +
-      '<p><strong>R　影山发球</strong>　移动鼠标瞄准或点击右侧小场地。默认第一人称，V 换低位肩后，W 切换控制跳发、强力跳发和跳飘球。跳飘球金圈提前，过网后横向飘移。按住左键或空格抛球，金圈亮起松开。也可以轻点两次。对方接起后继续控制西谷。</p>' +
-      '<p><strong>F　发球专项</strong>　主界面或实战瞄准时进入。每组 10 球，空格继续，B 查看统计。</p><p><strong>01　西谷接球　WASD</strong>　W 向网前，S 后退，A / D 横移。也可点击或按住拖动我方场地。到位后松手，自动垫球。站稳更容易接到位。</p><p><strong>02　鱼跃　空格</strong>　差两个身位时沿移动方向扑出。松开方向再扑会朝来球伸手。滑地、起身时不能连续扑救。</p><p><strong>03　传球　A / S / D / F</strong>　东峰高球、月岛快攻、田中背传、日向后排负节奏。Q 让月岛佯攻。影山接球后，月岛补传两翼。</p><p><strong>04　进攻　鼠标 / W</strong>　点击落点或按 A / S / D 打左、中、右深区。W 切换轻吊。超时托球过网，设置可选不限时。第一次被拦回时按空格保护。</p><p><strong>05　防反　继续控制西谷</strong>　前排自动拦网。你守左侧深区和网前，影山、日向补中右。淡色区域是预判，虚线圈在过网后变实线。白色虚线是手臂可及范围。紫色菱形指示目标，橙色勉强、绿色可接、金色对勾表示已到位，蓝色由队友主防。拦网触手后跟着新圈，可跑过边线和底线。</p>',
+    '<p><strong>L　轮次</strong>　首页切换双方轮次。比赛中可查看当前站位。</p><p><strong>E　乌野接发</strong>　用 WASD 或鼠标移动西谷。虚圈预判，实圈接球，跳飘球过网后会变线。蓝圈由队友接，影山跑向网前。结算按 E 再接。</p>' +
+      '<p><strong>R　乌野发球</strong>　移动鼠标瞄准或点击右侧小场地。默认第一人称，V 换低位肩后，W 切换控制跳发、强力跳发和跳飘球。跳飘球金圈提前，过网后横向飘移。按住左键或空格抛球，金圈亮起松开。也可以轻点两次。副攻发球轮由后排主攻接管防守。</p>' +
+      '<p><strong>F　发球专项</strong>　主界面或实战瞄准时进入。每组 10 球，空格继续，B 查看统计。</p><p><strong>01　主控接球　WASD</strong>　W 向网前，S 后退，A / D 横移。也可点击或按住拖动我方场地。到位后松手，自动垫球。站稳更容易接到位。</p><p><strong>02　鱼跃　空格</strong>　差两个身位时沿移动方向扑出。松开方向再扑会朝来球伸手。滑地、起身时不能连续扑救。</p><p><strong>03　传球　A / S / D / F</strong>　左翼、中路、右翼、后攻。Q 让前排副攻佯攻。影山在前排时，D 改由泽村从后排进攻。日向发球的这一分，F 可打后排负节奏。</p><p><strong>04　进攻　鼠标 / W</strong>　点击落点或按 A / S / D 打左、中、右深区。W 切换轻吊。超时托球过网，设置可选不限时。第一次被拦回时按空格保护。</p><p><strong>05　防反　控制标记球员</strong>　前排自动拦网。你守左侧深区和网前，队友补中右。淡色区域是预判，虚线圈在过网后变实线。白色虚线是手臂可及范围。紫色菱形指示目标，橙色勉强、绿色可接、金色对勾表示已到位，蓝色由队友主防。拦网触手后跟着新圈，可跑过边线和底线。</p>',
     [
       ['resume', '回到球场'],
       ['settings', '比赛设置'],
@@ -6082,6 +6447,7 @@ function chaptersMenu() {
 $('panel').onclick = (e) => {
   let key = e.target.closest('button')?.dataset.do;
   if (!key) return;
+  if (key.startsWith('rot-')) return rotationAction(key);
   if (key.startsWith('opt-') || key === 'default') {
     changeSetting(key);
     return;
@@ -6113,6 +6479,7 @@ function act(k) {
     return;
   }
   if (stopped) return;
+  if (k === 'L') return rotationPanel();
   if (k === 'G') {
     settings();
     return;
@@ -6183,7 +6550,7 @@ window.addEventListener('keydown', (e) => {
     e.ctrlKey ||
     e.altKey ||
     e.metaKey ||
-    ![' ', 'A', 'S', 'D', 'F', 'W', 'Q', 'T', 'G', 'R', 'E', 'V', 'B', 'ESCAPE'].includes(k)
+    ![' ', 'A', 'S', 'D', 'F', 'W', 'Q', 'T', 'G', 'R', 'E', 'V', 'B', 'L', 'ESCAPE'].includes(k)
   )
     return;
   e.preventDefault();
@@ -6253,6 +6620,7 @@ window.addEventListener('pointercancel', (e) => {
   if (serve?.input === e.pointerId || serve?.mapDrag === e.pointerId) resetToss();
 });
 $('settings').onclick = settings;
+$('rotation').onclick = () => rotationPanel();
 $('roster').onclick = () => roster(0);
 $('help').onclick = help;
 $('pause').onclick = pause;
@@ -6285,7 +6653,7 @@ const cast = [
     '二传',
     '视线总在对手脚下。每一次传球都像是在和研磨、黑尾同时下棋。',
     '读拦网',
-    '看黑尾第一步，决定日向的快攻、东峰的高球或田中的背传。',
+    '看对方中拦的第一步，决定快攻、两翼高球或后攻。',
   ],
   [
     '10',
@@ -6293,7 +6661,7 @@ const cast = [
     '副攻 · 快攻 / 后排',
     '看到球就会往前冲。越是紧张的分数，越想用最快的速度把球打穿。',
     '怪人快攻 · 负节奏',
-    '到位一传时可以从三米线后快速起跳，压缩黑尾的判断时间。',
+    '前排从中路起跳。自己发球的回合，到位球可打后排负节奏。',
   ],
   [
     '3',
@@ -6328,18 +6696,17 @@ const cast = [
     'WASD 跑位，到位自动接球。空格鱼跃，首次被拦回时也可按空格保护。',
   ],
 ];
-const rivals = [
-  [
-    '音驹',
-    '防守与阅读',
-    '1 号 黑尾铁朗',
-    '“你们的快攻，我已经看过了。”',
-    '黑尾会根据最近的分球移动拦网，研磨会继续记录路线。',
-  ],
-];
+cast.push([
+  '1',
+  '泽村大地',
+  '接应 · 一传 / 保护',
+  '右翼的接应，也是后排接发的重要支点。',
+  '右翼衔接',
+  '影山前排时，从三米线后打右翼后攻。站稳后再把球垫到网口。',
+]);
 function roster(i = 0) {
   const [number, name, role, bio, skill, effect] = cast[i],
-    r = rivals[0];
+    active = team.find((p) => p.n === Number(number));
   panel(
     '乌野高中　/　出场名单',
     '<div class="tabs">' +
@@ -6368,16 +6735,14 @@ function roster(i = 0) {
       '　</strong>' +
       effect +
       '</p></div></div><p><strong>' +
-      r[0] +
-      '　/　' +
-      r[1] +
-      '　</strong>' +
-      r[2] +
-      '</p><p>' +
-      r[3] +
-      ' ' +
-      r[4] +
-      '</p>',
+      (active
+        ? '在场 · ' + (active.front ? '前排' : '后排') + ' · 轮转位置 ' + active.pos
+        : '本轮场下') +
+      '</strong></p><p>音驹　' +
+      opp.map((p) => p.n + ' ' + p.short).join('　') +
+      '。' +
+      rivalsShort[1] +
+      '负责中路，研磨接起时由 2 号海信行补传。</p>',
     [
       ['resume', '回到球场'],
       ['pause', '比赛设置'],
@@ -6393,7 +6758,7 @@ function roster(i = 0) {
     y: 0,
     away: true,
     homeFace: true,
-    lib: i === 5,
+    lib: Number(number) === 4,
     n: Number(number),
     crouch: 0.12,
     lean: ((i % 3) - 1) * 0.19,
@@ -6401,31 +6766,29 @@ function roster(i = 0) {
   c = old;
 }
 function callout() {
-  if (setterSlot === 5) return ['日向', '“我来补！朝两边跑！”'];
-  if (setterSlot === 1) return ['月岛', '“这球我来传，两边拉开。”'];
-  if (decoy)
-    return fooled()
-      ? ['月岛', '“他跟跳了。影山，下一球给两边。”']
-      : ['月岛', '“没跟。黑尾在等你重复。”'];
-  if (pass === 1) return ['东峰', '“歪了也给我，拉高一点！”'];
-  if (primed) return ['月岛', '“刚才那一下，他的脚已经慢了。”'];
-  if (chain > 1) return ['西谷', '“还没落地，都起来！”'];
-  if (read < -0.8) return ['田中', '“黑尾往左了。背后给我！”'];
-  if (read > 0.8) return ['东峰', '“左边只剩一个人，给我！”'];
-  return ['日向', '“我先跑，影山看着传！”'];
+  if (setterSlot !== homeSix.setter) return [homeShort[setterSlot], '“我补传，两边拉开！”'];
+  if (decoy) return [homeShort[1], fooled() ? '“跟跳了！拉开！”' : '“他还在等，换条线！”'];
+  if (pass === 1) return [homeShort[0], '“球传高一点，给我！”'];
+  if (primed) return [homeShort[1], '“他的脚已经慢了。”'];
+  if (chain > 1) return [homeShort[3], '“还没落地，都起来！”'];
+  if (read < -0.8) return ['泽村', '“对面往左了，背传！”'];
+  if (read > 0.8) return [homeShort[0], '“左边只剩一个人，给我！”'];
+  return [homeShort[1], '“我先跑，影山看着传！”'];
 }
 function skillText() {
-  if (chosen === 0)
-    return pass === 1
-      ? ['东峰旭  /  调整攻', '离网高球，给王牌重新出手']
-      : ['东峰旭  /  王牌', '“球传高点，我等得了。”'];
-  if (chosen === 1)
-    return quick
-      ? ['月岛萤  /  再快一次', '月岛牵制后接三号位快攻，黑尾慢半拍']
-      : ['月岛萤  /  三号位快攻', '“球到这里，影山。”'];
-  if (chosen === 3) return ['日向翔阳  /  后排·负节奏', '从三米线后快速起跳，黑尾来不及完全合拢'];
-  if (tip) return ['田中龙之介  /  藏腕轻吊', '注意前排身后的空当'];
-  return ['田中龙之介  /  直线强攻', '“给我看清楚，黑尾！”'];
+  const p = team[attackerSlot(chosen)];
+  return [
+    p.name + '  /  ' + routes[chosen],
+    tip
+      ? '注意前排身后的空当'
+      : rearAttack(chosen)
+        ? '从三米线后起跳，找拦网之间的空隙'
+        : negative
+          ? '抢在中拦合拢前出手'
+          : chosen === 1
+            ? '观察对方中拦的手'
+            : '看边线和对方后排的站位',
+  ];
 }
 function voiceBox(y, [name, words]) {
   box(1133, y, 289, 102, '#09182ef2', 12);
@@ -6725,7 +7088,8 @@ function cue() {
     ready = passQuality(a),
     left = secondsLeft();
   const toward = (guard.vx * dx + guard.vy * dy) / (m || 1);
-  const slack = left - Math.max(0, m - assistedReach()) / 5.55 - Math.max(0, 5.55 - toward) / 64;
+  const slack =
+    left - Math.max(0, m - assistedReach()) / p.speed - Math.max(0, p.speed - toward) / 64;
   const urgent = slack < 0,
     close = slack < 0.27;
   const estimating = phase === 'oppFlight' && incomingServe.drift && !incomingServe.read;
@@ -6917,7 +7281,7 @@ function guardHud() {
   const title = start
     ? openingName
     : read
-      ? rivalsShort[r.passer] + (r.passer === 1 ? '补传' : '组织')
+      ? rivalsShort[r.passer] + (r.passer !== awaySix.setter ? '补传' : '组织')
       : back
         ? r.readout
         : phase === 'counterSet' && prefs.hints === 2
@@ -6954,7 +7318,7 @@ function guardHud() {
   if ((r?.outside && back) || (team[3].x < -4.45 && team[3].y < 5.5)) c.translate(1144, 0);
   box(26, 198, 245, 142, '#08172eee', 14);
   box(26, 215, 4, 32, mint, 2);
-  txt('04   /   西谷夕', 47, 227, 17, mint, 'left');
+  txt(homeLabel(3) + '  /  主防', 47, 227, 17, mint, 'left');
   txt(title, 47, 269, Math.min(23, 200 / title.length), '#fff', 'left');
   txt(state, 47, 310, 19, q?.col || yellow, 'left');
   if (guard.dive) {
@@ -7005,7 +7369,9 @@ function hud() {
   box(28, 38, 5, 55, mint, 2);
   txt(edition + '  /  下一球', 48, 49, 17, mint, 'left');
   txt(
-    drill ? '训练   ·   ' + lessons[drill.kind][0] : '垃圾场决战   ·   关键一分',
+    drill
+      ? '训练   ·   ' + lessons[drill.kind][0]
+      : '乌野 R' + homeSix.round + '   ·   音驹 R' + awaySix.round,
     48,
     82,
     18,
@@ -7023,7 +7389,7 @@ function hud() {
   if (phase === 'ready') {
     box(31, 210, 273, 191, '#0b182edb', 16);
     txt('S T A R T I N G    S I X', 54, 238, 16, mint, 'left', 'italic 900');
-    const names = ['东峰', '月岛', '田中', '西谷', '影山', '日向'];
+    const names = homeShort;
     for (let i = 0; i < 6; i++) {
       let x = 53 + (i % 3) * 81,
         y = 282 + Math.floor(i / 3) * 65;
@@ -7032,29 +7398,57 @@ function hud() {
         x,
         y,
         24,
-        i === 4 ? mint : i === 3 ? yellow : '#fff',
+        i === homeSix.setter ? mint : i === 3 ? yellow : '#fff',
         'left',
         'italic 900',
       );
       txt(names[i], x, y + 26, 17, '#dce9ff', 'left');
     }
-    tag(...proj(team[3].x, team[3].y + 0.85).slice(0, 2), '你 · 西谷');
+    tag(...proj(team[3].x, team[3].y + 0.85).slice(0, 2), '你 · ' + homeShort[3]);
     box(1142, 210, 266, 191, '#0b182edb', 16);
-    txt('对手  /  音驹高中', 1168, 241, 20, mint, 'left');
+    txt(
+      '音驹  R' + awaySix.round + '   /   ' + rivalsShort[1] + '前排',
+      1168,
+      241,
+      20,
+      mint,
+      'left',
+    );
     txt('关键一分', 1166, 289, 32, '#fff', 'left');
-    txt('比分 ' + cp.start.join(' ∶ '), 1168, 334, 18, '#d9eaff', 'left');
-    txt('看紫色菱形，移动西谷。', 1168, 366, 18, '#d9eaff', 'left');
+    txt(
+      'S ' + homeShort[1] + '快攻   F ' + homeShort[5] + '后攻',
+      1168,
+      334,
+      18,
+      '#d9eaff',
+      'left',
+    );
+    txt('按 L 查看轮次与换人', 1168, 366, 18, '#d9eaff', 'left');
   } else if (phase === 'receive' && coverHit) {
     box(405, 194, 628, 108, '#08172ef0', 15);
     txt('SECOND BALL  /  保护后继续', 447, 226, 18, mint, 'left');
-    txt('西谷把球垫回影山身前，黑尾正在重新合拢。', 447, 264, 23, '#fff', 'left');
+    txt(
+      homeShort[3] + '把球垫回影山身前，' + rivalsShort[1] + '正在重新合拢。',
+      447,
+      264,
+      23,
+      '#fff',
+      'left',
+    );
     txt('下一拍要改变节奏。', 447, 294, 17, yellow, 'left');
   }
   if (phase === 'set' || phase === 'aim') {
     box(27, 203, 265, 156, '#08172eef', 14);
-    txt(phase === 'set' ? '01   /   黑尾铁朗 · 中拦' : '网口判断', 48, 234, 18, mint, 'left');
+    txt(
+      phase === 'set' ? opp[1].n + '  /  ' + opp[1].name + ' · 中拦' : '网口判断',
+      48,
+      234,
+      18,
+      mint,
+      'left',
+    );
     if (phase === 'set') {
-      if (setterSlot === 4) cutIn();
+      if (setterSlot === homeSix.setter) cutIn();
       voiceBox(430, callout());
       txt(
         decoy
@@ -7099,7 +7493,7 @@ function hud() {
       }
       const [px, py] = proj(opp[1].x, opp[1].y);
       const ty = py - (opp[1].jump ? 202 : 153);
-      tag(px, ty, '1 号 黑尾', '#ffb8a7');
+      tag(px, ty, opp[1].n + ' 号 ' + rivalsShort[1], '#ffb8a7');
       shape(
         [
           [px - 7, ty + 18],
@@ -7143,7 +7537,7 @@ function hud() {
   if (phase === 'cover') {
     const u = clamp(t / flight.d);
     box(490, 38, 460, 96, '#08162ff5', 13);
-    txt(coverHit ? '西谷扑出去了！' : '被拦回！按空格扑救', 720, 74, 27, yellow);
+    txt(coverHit ? homeShort[3] + '扑出去了！' : '被拦回！按空格扑救', 720, 74, 27, yellow);
     box(529, 104, 382, 9, '#3e5068', 5);
     box(529, 104, 382 * (1 - u), 9, red, 5);
     const [x, y] = proj(coverX, 3.5);
@@ -7166,7 +7560,7 @@ function hud() {
       tag(u, v + 27, rivalsShort[marked + 3] + ' · 守旧线', yellow);
     }
   }
-  if (bannerTime > 0 && phase !== 'result' && !counterActive()) {
+  if (bannerTime > 0 && phase !== 'set' && phase !== 'result' && !counterActive()) {
     c.save();
     c.globalAlpha = clamp(bannerTime * 6);
     const bw = Math.max(342, banner.length * 24 + 46);

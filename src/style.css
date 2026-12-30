@@ -74,7 +74,7 @@ header {
   left: 50%;
   transform: translateX(-50%);
   height: 100%;
-  gap: 20px;
+  gap: 15px;
   pointer-events: none;
 }
 .team {
@@ -732,3 +732,30 @@ header #settings {
 }
 .serve-log span:first-child { color: #78efdc; text-align: center; }
 .service-report small { color: #bbcee0; font-size: 15px; }
+
+header > .row { gap: 9px; }
+header #rotation { width: 72px; border-radius: 22px; color: #72f6e0; font-size: 17px; }
+.panel .tabs button { padding: 0 3px; font-size: 15px; }
+.panel:has(.rot-board) { width: 1010px; padding: 25px 36px; }
+.panel:has(.rot-board) h1 { font-size: 32px; margin: 9px 0 14px; }
+.panel:has(.rot-board) .row { margin-top: 17px; }
+.rot-modes, .rot-options, .rot-pair, .rot-head { display: flex; gap: 8px; }
+.rot-note { margin-top: 12px; font-size: 16px; color: #bed3ed; }
+.rot-pair { gap: 18px; margin: 16px 0; }
+.rot-card { flex: 1; background: #0a192c; border: 1px solid #314760; border-radius: 14px; padding: 15px; }
+.rot-head { justify-content: space-between; align-items: center; height: 31px; margin-bottom: 12px; font-size: 21px; }
+.rot-head strong { color: #76f4df; }
+.rot-card + .rot-card strong { color: #ffac9a; }
+.rot-board button { height: 42px; font-size: 18px; padding: 0 6px; border-radius: 9px; }
+.rot-options button { height: 55px; flex-direction: column; gap: 3px; font-size: 17px; }
+.rot-options small { font-size: 14px; }
+.rot-head button { flex: none; font-size: 15px; height: 30px; padding: 0 14px; }
+.rot-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 2px; background: #809bb3; border-top: 4px solid #d9f5ff; margin: 14px 0 12px; }
+.rot-cell { background: #194361; padding: 11px 10px; text-align: center; }
+.rot-cell:nth-child(n+4) { background: #122e4a; }
+.rot-cell small { font-size: 14px; color: #c2d9ed; }
+.rot-cell b { display: block; margin-top: 5px; font-size: 21px; }
+.rot-cell.controlled { box-shadow: inset 0 0 0 2px #ffda5e; }
+.rot-cell.controlled b, .rot-cell.libero b { color: #ffda5e; }
+.rot-bench { font-size: 16px; color: #d8e8fc; }
+.rot-play { font-size: 18px; color: #89f5e3; font-weight: 700; }

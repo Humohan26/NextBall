@@ -4,62 +4,18 @@ const chapters = [
     name: '垃圾场决战 · 关键一分',
     start: [24, 24],
     line: '“球还没落地！”',
-    ally: '西谷夕 · 自由人',
-    end: '球落地的那一刻，日向已经冲到网前。乌野的下一球，会从这一拍留下的记忆开始。',
-    gain: '关键一分完成 · 记录黑尾的第一步，准备下一回合',
+    end: '球落地了。记住刚才打穿的那条线路。',
+    gain: '关键一分完成 · 记录对方中拦的第一步，准备下一回合',
   },
 ];
-const routes = ['四号位', '三号位快攻', '二号位', '后排·负节奏'],
-  ways = ['左路', '中路', '右路'],
+const ways = ['左路', '中路', '右路'],
   keys = ['A', 'S', 'D', 'F'];
-// 每条进攻拥有自己的节奏、音驹防守重点和回合反馈。
-const routeProfiles = [
-  {
-    name: '东峰调整攻',
-    focus: '留意夜久的纵深',
-    blockAdjust: 0.02,
-  },
-  {
-    name: '月岛三号位快攻',
-    focus: '黑尾中路拦网',
-    blockAdjust: 0.18,
-  },
-  {
-    name: '田中二号位',
-    focus: '看福永是否压上',
-    blockAdjust: 0.05,
-  },
-  {
-    name: '日向后排负节奏',
-    focus: '先看黑尾，再看两侧底角',
-    blockAdjust: -0.1,
-  },
-];
-const routeProfile = (i) => routeProfiles[i] || routeProfiles[0];
-const near = [
-  [-3.3, 2.25, 3],
-  [0, 1.65, 11],
-  [3.32, 2.2, 5],
-  [-2.1, 5.85, 4],
-  [0.95, 3.8, 9],
-  [1.94, 7.96, 10],
-];
-// 音驹这一分的六个场上槽位。中间前排固定是黑尾，后排右侧固定是夜久。
-// 这样拦网、后排救球和画面上的号码都引用同一组位置数据。
-const far = [
-  [-3, -1.3, 4],
-  [0, -1.1, 1],
-  [3, -1.4, 11],
-  [-3.8, -6, 6],
-  [0, -7.6, 5],
-  [3, -6.2, 3],
-];
 const guys = (arr, away) =>
   arr.map(([x, y, n], i) => ({
     x,
     y,
     n,
-    lib: i === (away ? 5 : 3),
+    ...(away ? awaySix : homeSix).slots[i],
     away,
     crouch: 0.3,
     jump: 0,
@@ -67,12 +23,6 @@ const guys = (arr, away) =>
     swing: 0,
     lean: 0,
   }));
-// 进攻选项与场上球员槽位一一对应。月岛负责三号位快攻，日向从后排启动。
-const attackerSlot = (i) => (i === 0 ? 0 : i === 1 ? 1 : i === 2 ? 2 : 5);
-// 日向从三米线后稍偏右启动，和月岛的中路快攻错开一个身位。
-const routeX = (i) => (i === 0 ? -3.12 : i === 1 ? 0 : i === 2 ? 3.12 : 1.05);
-const routeY = (i) => (i === 3 ? 3.42 : 1.08);
-const routePoint = (i) => [routeX(i), routeY(i), 3.23];
 let primed = false,
   quick = false,
   negative = false;
@@ -224,7 +174,8 @@ function score() {
   $('rival').textContent = chapters[ch].team;
   $('goal').textContent = Math.max(us, them) >= 24 ? (us === them ? '平分' : '局点') : '25 分';
 }
-function newGame(n) {
+function newGame(n, mode = 'rally', homeRound, awayRound) {
+  arrange(mode, homeRound, awayRound);
   stopDrill();
   stopped = false;
   ch = n;
@@ -336,7 +287,7 @@ function incoming() {
 }
 function setUp() {
   if (coverHit) {
-    setterSlot = 4;
+    setterSlot = homeSix.setter;
     receiveSlot = 3;
     guard.dive = null;
     decoy = false; // 佯攻只对当次传球有效，保护后重新组织
@@ -356,9 +307,13 @@ function setUp() {
   setterSlot = relay.setter;
   if (protection) {
     secondRead = clamp((coverX - pre) * 0.42, -1.25, 1.25);
-    lastDefense = '西谷把拦回球垫回了二传区';
-    rallyLog.push({ kind: 'cover', text: lastDefense + '，黑尾被迫重新判断。', tone: 'good' });
-    announce('西谷扑起！影山，第二拍！', 1.08);
+    lastDefense = homeShort[3] + '把拦回球垫回了二传区';
+    rallyLog.push({
+      kind: 'cover',
+      text: lastDefense + '，' + rivalsShort[1] + '被迫重新判断。',
+      tone: 'good',
+    });
+    announce(homeShort[3] + '扑起！影山，第二拍！', 1.08);
   } else {
     const verb = receiveSlot === 3 ? saveMove(land) : '补位';
     const label = relay.stretch
@@ -382,13 +337,19 @@ function setUp() {
   phaseTo('receive');
 }
 function canFake() {
-  return setterSlot === 4 && (pass === 3 || (ch > 0 && pass === 2));
+  return setterSlot === homeSix.setter && (pass === 3 || (ch > 0 && pass === 2));
 }
 function canNegative() {
-  return setterSlot === 4 && pass === 3;
+  return [1, 3].some((i) => isTempo(i) && availableAttack(i));
 }
 function availableAttack(i) {
-  return canAttack({ route: i, grade: pass, setter: setterSlot, decoy });
+  if (!Number.isInteger(i) || i < 0 || i > 3) return false;
+  const hitter = team[attackerSlot(i)];
+  return (
+    !hitter.lib &&
+    attackerSlot(i) !== setterSlot &&
+    canAttack({ route: i, grade: pass, setter: setterSlot, primary: homeSix.setter, decoy })
+  );
 }
 let decoyWorked = false;
 function fooled() {
@@ -399,9 +360,11 @@ function fake() {
   decoy = true;
   decoyWorked = streak < 2;
   sound(400, 0.14, 'sine', 760);
-  lastDefense = fooled() ? '黑尾被月岛的空跑牵制' : '黑尾没有跟跳，佯攻价值下降';
+  lastDefense = fooled()
+    ? rivalsShort[1] + '被' + homeShort[1] + '的空跑牵制'
+    : rivalsShort[1] + '没有跟跳，佯攻价值下降';
   rallyLog.push({ kind: 'decoy', text: lastDefense + '。', tone: fooled() ? 'good' : 'warn' });
-  announce(fooled() ? '月岛起跳牵制' : '黑尾没有跟跳！', 0.62);
+  announce(fooled() ? homeShort[1] + '起跳牵制' : rivalsShort[1] + '没有跟跳！', 0.62);
   ui();
 }
 const centerX = () => (fooled() ? 0 : read);
@@ -409,12 +372,12 @@ function blockPlan(i) {
   const previous = history.length ? history[history.length - 1] : -1;
   const second = coverHit && history.length > 0;
   if (i === 3) {
-    // 日向的后排负节奏从三米线后起跳。黑尾仍会读中路，但起跳晚半拍，
-    // 两侧更多交给后排防守，而不是把它当成三号位快攻处理。
+    // 后排进攻和中路快攻错开一个身位。
+    // 被佯攻带走的中拦留在原地，不能马上平移跟上后攻。
+    if (fooled()) return [-2.82, -0.62, 2.72];
     const late = second && previous !== i;
     return [-2.82, late ? 0.98 : 0.78, 2.72];
   }
-  const x = routeX(i);
   if (i === 1) {
     if (quick) return [-2.68, 1.35, 2.68];
     const inside = Math.abs(read) < 1.1;
@@ -425,6 +388,7 @@ function blockPlan(i) {
   const sign = i - 1,
     switchRoute = second && previous !== i;
   const follow =
+    (opp[1].n === 1 || pass < 3 || sign * read > 1) &&
     !fooled() &&
     sign * (read || secondRead) > -0.75 &&
     (pass < 3 || ch > 0 || sign * (read || secondRead) > 1 || switchRoute);
@@ -440,12 +404,12 @@ function choose(i) {
   if (phase !== 'set' || !availableAttack(i)) return;
   chosen = i;
   quick = primed && i === 1;
-  negative = i === 3;
+  negative = isTempo(i);
   primed = fooled();
   // 拦网人在出手前选位。压直线时露出斜线，收中路时边线留空。
   const wallShift = rand() * 1.58 - 0.79;
   blocks = blockPlan(i);
-  if ((i === 1 && !quick) || i === 3) blocks[1] += wallShift;
+  if ((i === 1 && !quick) || (i === 3 && !fooled())) blocks[1] += wallShift;
   if (i === 0 || i === 2) blocks[i] = (i - 1) * (3.18 + wallShift * 0.86);
   if ((i === 0 || i === 2) && Math.abs(blocks[i] - blocks[1]) < 0.76) {
     // 双人拦网两只手可以靠拢，身体不能重叠。
@@ -459,7 +423,7 @@ function choose(i) {
   rallyLog.push({
     kind: 'choice',
     text:
-      (decoy ? '月岛佯攻后，' : '') +
+      (decoy ? homeShort[1] + '佯攻后，' : '') +
       homeShort[setterSlot] +
       '选择' +
       rp.name +
@@ -471,7 +435,10 @@ function choose(i) {
   lastAttack = { route: i, pass, decoy, quick, negative, chain, protected: protectedOnce };
   if (coverHit) {
     const previous = history.length > 1 ? history[history.length - 2] : -1;
-    lastDefense = previous === i ? '黑尾记住了上一拍，提前合拢中路' : '黑尾被迫换位，后排重新补防';
+    lastDefense =
+      previous === i
+        ? rivalsShort[1] + '记住了上一拍，提前合拢中路'
+        : rivalsShort[1] + '被迫换位，后排重新补防';
     rallyLog.push({
       kind: 'read',
       text: lastDefense + '。',
@@ -485,12 +452,13 @@ function choose(i) {
   pop(0.65);
   fly(
     routePoint(i),
-    (i === 1 ? (quick ? 0.45 : 0.62) : i === 3 ? 0.52 : 1.13) + (pass === 1 ? 0.3 : 0),
+    (i === 1 ? (quick || negative ? 0.45 : 0.62) : i === 3 ? (negative ? 0.52 : 0.82) : 1.13) +
+      (pass === 1 ? 0.3 : 0),
     i === 1 ? 0.42 : i === 3 ? 0.56 : 1.32,
   );
   phaseTo('toss');
   announce(
-    i === 3
+    negative
       ? '负节奏启动！'
       : blockCount(i)
         ? blockCount(i) === 1
@@ -517,7 +485,9 @@ function shotInfo(dest, late = false) {
   const blocker =
     height < 3.18
       ? blocks.findIndex(
-          (b) => Math.abs(b - routeX(chosen)) < 1.04 && Math.abs(cross - b) < blockReach,
+          (b, j) =>
+            Math.abs(b - routeX(chosen)) < 1.04 &&
+            Math.abs(cross - b) < blockReach + (j === 1 && opp[1].n === 11 ? 0.06 : 0),
         )
       : -1;
   const blocked = blocker >= 0;
@@ -585,8 +555,8 @@ function smash(dest, late = false) {
             ? '压得太低！'
             : tip
               ? '轻吊越过拦网'
-              : chosen === 3
-                ? '日向在三米线后起跳！'
+              : rearAttack(chosen)
+                ? homeShort[attackerSlot(chosen)] + '在三米线后起跳！'
                 : '强扣穿过拦网',
     0.48,
   );
@@ -616,10 +586,14 @@ function protect() {
   coverCount++;
   pass = 1;
   pre = team[3].x;
-  lastDefense = '西谷进入保护动作';
-  rallyLog.push({ kind: 'cover', text: '西谷扑起拦回球，乌野获得第二次组织机会。', tone: 'good' });
+  lastDefense = homeShort[3] + '进入保护动作';
+  rallyLog.push({
+    kind: 'cover',
+    text: homeShort[3] + '扑起拦回球，乌野获得第二次组织机会。',
+    tone: 'good',
+  });
   sound(410, 0.1, 'triangle', 190);
-  announce('西谷扑起！', 0.65);
+  announce(homeShort[3] + '扑起！', 0.65);
   ui();
 }
 function impact() {
@@ -666,23 +640,23 @@ function impact() {
       finish(
         true,
         quick
-          ? '月岛快攻得分！“现在，影山。”'
+          ? homeShort[1] + '快攻得分！'
           : negative
-            ? '日向负节奏得分！“我从后排起跳！”'
+            ? '日向' + routes[chosen] + '得分！'
             : coverHit &&
                 history.length > 1 &&
                 history[history.length - 1] !== history[history.length - 2]
               ? tip
                 ? '换线后的轻吊落在防守身后。'
-                : '保护后改线成功，黑尾慢了半拍。'
+                : '保护后改线成功，对方慢了半拍。'
               : chosen === 0 && pass === 1 && !tip
-                ? '东峰拿下调整攻！“我说了，给我。”'
+                ? homeShort[0] + '拿下调整攻！'
                 : chosen === 2 && tip
-                  ? '田中藏腕轻吊，落在短区！'
+                  ? homeShort[attackerSlot(2)] + '藏腕轻吊，落在短区！'
                   : tip
                     ? '轻吊落在防守空当。'
                     : !blockCount(chosen)
-                      ? '空网得分！黑尾来不及回位。'
+                      ? '空网得分！对方来不及回位。'
                       : blockCount(chosen) === 2
                         ? '打穿双人拦网！'
                         : '绕过拦网，扣球落地！',
@@ -797,6 +771,7 @@ function tick(dt) {
           // 将最后不足一帧的助跑结算到出手时刻，预览与实击使用同一组站位。
           for (let i = 0; i < 3; i++) moveDefender(opp[i + 3], i);
           phaseTo('aim');
+          updatePlayers(0);
           trail = [];
         } else if (phase === 'spike') {
           updatePlayers(dt, inputDt);
@@ -822,6 +797,26 @@ function updatePlayers(dt, inputDt = dt) {
     p.y = lerp(p.y, y, 1 - Math.exp(-dt * k));
   }
   const attacking = ['toss', 'aim', 'spike'].includes(phase);
+  // 接应从后排起跳，主攻和副攻的后攻也必须留在三米线外。
+  function approach(p) {
+    const x = routeX(chosen),
+      y = routeY(chosen);
+    move(p, x, y, 9);
+    if (rearAttack(chosen)) p.y = Math.max(p.y, 3.18);
+    if (phase === 'aim') {
+      p.x = x;
+      p.y = y;
+    }
+    p.jump =
+      0.96 *
+      (phase === 'toss'
+        ? clamp((u - (negative ? 0.45 : 0.6)) * (negative ? 3.4 : 2.5))
+        : phase === 'aim'
+          ? 1
+          : clamp(1 - t * 2.55));
+    p.pose = 'hit';
+    p.swing = phase === 'spike' ? 1 : phase === 'aim' ? 0.72 : 0.22;
+  }
   for (const p of [...team, ...opp]) {
     p.crouch = 0.26 + 0.045 * Math.sin(time * 3 + p.n);
     p.jump = 0;
@@ -887,20 +882,15 @@ function updatePlayers(dt, inputDt = dt) {
         q.crouch = 0.94;
         q.lean = clamp((land[0] - q.x) * 1.3, -1, 1) * (1 - t / 0.32);
       } else if (attacking && i === attackerSlot(chosen)) {
-        move(q, routeX(i), routeY(i), 9);
-        q.jump =
-          0.96 *
-          (phase === 'toss'
-            ? clamp((u - (i === 3 ? 0.45 : 0.6)) * (i === 3 ? 3.4 : 2.5))
-            : phase === 'aim'
-              ? i === 3
-                ? 0.92
-                : 1
-              : clamp(1 - t * 2.55));
-        q.pose = 'hit';
-        q.swing = phase === 'spike' ? 1 : phase === 'aim' ? 0.72 : 0.22;
+        approach(q);
       } else {
-        move(q, near[i][0], i === 1 && phase === 'set' && !decoy ? 2.55 : near[i][1]);
+        // 中路接应时稍向左拉开，让玩家能看到网对面的中拦。
+        const spread = i === 1 && !decoy && ['ready', 'receive', 'set'].includes(phase);
+        move(
+          q,
+          spread ? -0.84 : near[i][0],
+          i === 1 && phase === 'set' && !decoy ? 2.55 : near[i][1],
+        );
         if (decoy && i === 1 && phase === 'set') {
           q.jump = 0.77;
           q.pose = 'hit';
@@ -911,7 +901,7 @@ function updatePlayers(dt, inputDt = dt) {
       if (attacking) moveDefender(p, i - 3);
       else if (incomingServe && chain === 1 && phase === 'receive')
         runTo(p, far[i][0], far[i][1], 5.6, dt);
-      else move(p, ...far[i]);
+      else move(p, far[i][0], far[i][1]);
       if (i === 3 && (phase === 'cover' || (phase === 'receive' && coverHit))) {
         if (coverHit) {
           q.pose = 'dig';
@@ -934,26 +924,26 @@ function updatePlayers(dt, inputDt = dt) {
         q.backstep = clamp((land[1] - q.y - 0.46) * 3) * (1 - t / 0.32);
         q.lunge = clamp((Math.hypot(q.x - land[0], q.y - land[1]) - 0.73) * 2.4) * (1 - t / 0.32);
       } else if (attacking && attackerSlot(chosen) === i) {
-        move(q, routeX(chosen), routeY(chosen), 9);
-        q.jump =
-          0.96 *
-          (phase === 'toss'
-            ? clamp((u - (chosen === 3 ? 0.45 : 0.6)) * (chosen === 3 ? 3.4 : 2.5))
-            : phase === 'aim'
-              ? chosen === 3
-                ? 0.92
-                : 1
-              : clamp(1 - t * 2.55));
-        q.pose = 'hit';
-        q.swing = phase === 'spike' ? 1 : phase === 'aim' ? 0.72 : 0.22;
-      } else if (i === 4 && setterSlot !== 4 && ['receive', 'set'].includes(phase)) {
+        approach(q);
+      } else if (
+        i === homeSix.setter &&
+        setterSlot !== homeSix.setter &&
+        ['receive', 'set'].includes(phase)
+      ) {
         runTo(q, relay?.target[0] < 0 ? 0.86 : -0.38, 4.72, 5.8, dt);
         q.crouch = 0.52;
       } else if (i === setterSlot && ['receive', 'set'].includes(phase)) {
         followPass(q, dt, u);
+      } else if (i === 4 && attacking && chosen === 3) {
+        // 传球后让出后攻的助跑通道和屏幕上的击球轮廓。
+        runTo(q, 2.12, 2.48, 5.7, dt);
+      } else if (i === 5 && q.n === 10 && ['receive', 'set'].includes(phase) && !relay?.stretch) {
+        runTo(q, 1.66, 5.69, q.speed, dt);
       } else if (phase === 'receive' && relay?.stretch && i === 5) {
         runTo(q, relay.target[0] * 0.39 + 0.88, Math.min(8.1, relay.target[1] + 1.15), 5.7, dt);
         q.crouch = 0.62;
+      } else if (i === 4 && homeSix.setter === 2 && ['receive', 'set'].includes(phase)) {
+        runTo(q, 3.15, 4.5, 5.6, dt);
       } else runTo(q, near[i][0], near[i][1], 5.6, dt);
     }
   }

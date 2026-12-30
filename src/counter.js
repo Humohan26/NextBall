@@ -1,10 +1,32 @@
 // 乌野视角，负 y 是音驹半场。槽位始终引用 far / near 的同一套号码。
-const rivalsShort = ['山本', '黑尾', '列夫', '福永', '研磨', '夜久'];
-const homeShort = ['东峰', '月岛', '田中', '西谷', '影山', '日向'];
+// 按线路选择攻手。研磨完成一传时由接应海信行补传，副攻仍可参与快攻。
+const rivalSetter = (first) => (first === awaySix.setter ? 6 - awaySix.setter : awaySix.setter);
+function rivalRoute(route) {
+  const r = { ...route };
+  if (r.id === 'kenma') r.attacker = awaySix.setter;
+  if (r.id === 'rightHigh' && awaySix.setter === 2) {
+    r.attacker = 4;
+    r.contact = [3.05, -3.48, 3.12];
+    r.arc = 0.52;
+  }
+  const action = {
+    wing: '强攻',
+    middle: '快攻',
+    pipe: '后排斜线',
+    kenma: '二次吊球',
+    free: '送机会球',
+    rightHigh: r.attacker === 4 ? '右翼后攻' : '右翼调整攻',
+  };
+  r.name = rivalsShort[r.attacker] + action[r.id];
+  if (r.id === 'middle' && opp[1].n === 11) {
+    r.contact = [0.58, -0.83, 3.37];
+    r.pace = 0.62;
+  }
+  return r;
+}
 const counterRoutes = [
   {
-    id: 'yamamoto',
-    name: '山本强攻',
+    id: 'wing',
     attacker: 0,
     lane: 0,
     contact: [-3.23, -1.02, 3.18],
@@ -18,9 +40,8 @@ const counterRoutes = [
     ],
   },
   {
-    id: 'lev',
-    name: '列夫快攻',
-    attacker: 2,
+    id: 'middle',
+    attacker: 1,
     lane: 1,
     contact: [0.58, -0.83, 3.26],
     set: 0.52,
@@ -33,8 +54,7 @@ const counterRoutes = [
     ],
   },
   {
-    id: 'fukunaga',
-    name: '福永后排斜线',
+    id: 'pipe',
     attacker: 3,
     lane: 2,
     contact: [2.12, -3.45, 3.21],
@@ -49,7 +69,6 @@ const counterRoutes = [
   },
   {
     id: 'kenma',
-    name: '研磨二次吊球',
     attacker: 4,
     lane: 1,
     arc: 1.37,
@@ -62,7 +81,6 @@ const counterRoutes = [
   },
   {
     id: 'free',
-    name: '山本送机会球',
     attacker: 0,
     lane: 0,
     contact: [-2.74, -3.82, 2.12],
@@ -87,8 +105,8 @@ function weighted(items, weight) {
 function startCounter(serveQuality) {
   const fromServe = serveQuality !== undefined;
   const first = fromServe ? shot.idx : shot.idx + 3,
-    passer = first === 4 ? 1 : 4;
-  // 越接近防守边缘，越难控制一传。研磨接起时由黑尾接管第二球。
+    passer = rivalSetter(first);
+  // 越接近防守边缘，越难控制一传。研磨接起时由海信行接管第二球。
   const quality =
     serveQuality ??
     clamp(
@@ -118,7 +136,7 @@ function startCounter(serveQuality) {
     (quality < 0.22 ? '极限救起' : '一传' + passGrade(quality)) +
     '，' +
     rivalsShort[passer] +
-    (passer === 1 ? '补传' : '组织') +
+    (passer !== awaySix.setter ? '补传' : '组织') +
     '。';
   rallyLog.push({ kind: 'defense', text: lastDefense, tone: 'warn' });
   chain++;
@@ -152,29 +170,34 @@ function startCounter(serveQuality) {
 // 二传触球前的最后一步决定路线，但到出手才公开战术。
 function readCounterRoute() {
   const { quality: q, passer, setter, previous, first } = counter;
+  const pool = [...counterRoutes, rightHigh]
+    .map(rivalRoute)
+    .filter((r) => (r.id === 'kenma' ? passer === awaySix.setter : r.attacker !== passer));
   const available = counter.fromServe
-    ? [...counterRoutes, rightHigh].filter((r) => counter.pressure.options.includes(r.id))
-    : counterRoutes.filter((r) => {
+    ? pool.filter((r) => counter.pressure.options.includes(r.id))
+    : pool.filter((r) => {
         if (q < 0.22) return r.id === 'free';
         if (r.id === 'free') return false;
-        if (r.id === 'kenma') return passer === 4 && setter[1] <= -3.15;
-        if (r.id === 'lev') return q >= 0.62 && setter[1] > -3;
-        if (r.id === 'fukunaga') return q >= 0.36 && first !== 3;
+        if (r.id === 'rightHigh') return !drill && (r.attacker !== 4 || (q >= 0.47 && first !== 4));
+        if (r.id === 'kenma')
+          return passer === awaySix.setter && (opp[passer].front || setter[1] <= -3.15);
+        if (r.id === 'middle') return q >= 0.62 && setter[1] > -3;
+        if (r.id === 'pipe') return q >= 0.36 && first !== 3;
         return true;
       });
-  if (drill?.feed) return counterRoutes.find((r) => r.id === drill.feed.route);
+  if (drill?.feed) return pool.find((r) => r.id === drill.feed.route);
   return weighted(available, (r) => {
     const fit = {
-      yamamoto: 1.5 - q,
-      lev: 1.65 * q,
+      wing: 1.5 - q,
+      middle: 1.65 * q,
       rightHigh: 0.72,
-      fukunaga: 1.08,
-      kenma: 1.5,
+      pipe: 1.08,
+      kenma: opp[passer].front && setter[1] > -3 ? 0.48 : 1.5,
       free: 1,
     }[r.id];
     const space = Math.max(...r.zones.map(zoneGap));
     const facing = Math.abs(team[1].x - (r.contact || setter)[0]) < 1.15;
-    if (prefs.ai === 0) return fit * (r.id === 'kenma' || r.id === 'lev' ? 0.55 : 1);
+    if (prefs.ai === 0) return fit * (r.id === 'kenma' || r.id === 'middle' ? 0.55 : 1);
     const sharp = prefs.ai === 2;
     return (
       fit *
@@ -190,8 +213,8 @@ function chooseCounterRoute() {
   Object.assign(counter, route);
   counter.contacts.push(passer);
   if (route.id === 'kenma') counter.contact = [...setter];
-  if (route.id === 'yamamoto' && (q < 0.47 || counter.pressure?.backup)) {
-    counter.name = '山本调整攻';
+  if (route.id === 'wing' && (q < 0.47 || counter.pressure?.backup)) {
+    counter.name = rivalsShort[0] + '调整攻';
     counter.set = 1.18;
   }
   if (counter.pressure?.restricted && route.id !== 'free') {
@@ -204,7 +227,9 @@ function chooseCounterRoute() {
     kind: 'counter',
     text:
       route.id === 'kenma'
-        ? '研磨在三米线后直接吊向短区。'
+        ? opp[passer].front && setter[1] > -3
+          ? '研磨在网口直接吊短。'
+          : '研磨在三米线后直接吊向短区。'
         : rivalsShort[passer] + '传球，' + counter.name + '。',
     tone: 'warn',
   });
@@ -213,11 +238,17 @@ function chooseCounterRoute() {
     launchCounter();
     return;
   }
+  // 一传偏出或攻手刚参与防守时，给他足够的助跑时间。
+  const hitter = opp[counter.attacker];
+  counter.set = Math.max(
+    counter.set,
+    Math.hypot(hitter.x - counter.contact[0], hitter.y - counter.contact[1]) / 6.85 + 0.04,
+  );
   planBlock();
   fly(
     counter.contact,
     counter.set,
-    route.id === 'lev' ? 0.33 : route.id === 'fukunaga' ? 0.69 : 0.94,
+    route.id === 'middle' ? 0.33 : route.id === 'pipe' ? 0.69 : 0.94,
   );
   phaseTo('counterSet');
 }
@@ -238,10 +269,13 @@ function planBlock() {
     return;
   }
   if (!blockable() || drill?.feed) return;
-  const middle = r.id === 'lev',
+  const middle = r.id === 'middle',
     wing = r.lane;
   const prepared = r.pressure?.restricted;
-  const readDelay = (0.08 + rand() * 0.14 + r.quality * 0.05) * (prepared ? 0.38 : 1);
+  const readDelay =
+    (team[1].n === 11 ? 0.82 : 1) *
+    (0.08 + rand() * 0.14 + r.quality * 0.05) *
+    (prepared ? 0.38 : 1);
   const center = middle ? 0.49 : wing === 0 ? -2.62 : r.id === 'rightHigh' ? 2.51 : 1.02;
   const timing = (rand() - 0.47) * (prepared ? 0.13 : 0.27);
   function assign(i, x, delay) {
@@ -250,7 +284,7 @@ function planBlock() {
       i,
       x: x + (rand() - 0.5) * (prepared ? 0.23 : 0.42),
       delay,
-      peak: r.set + (r.id === 'fukunaga' ? 0.33 : 0.17) + lag,
+      peak: r.set + (r.id === 'pipe' ? 0.33 : 0.17) + lag,
     });
   }
   assign(1, center, readDelay);
@@ -259,10 +293,10 @@ function planBlock() {
 }
 // 每行是左后、左前、左中接缝、中路、右侧的底权重。空当、手位再修正。
 const placement = {
-  yamamoto: [34, 9, 23, 17, 17],
+  wing: [34, 9, 23, 17, 17],
   rightHigh: [32, 12, 20, 16, 20],
-  lev: [30, 19, 22, 14, 15],
-  fukunaga: [37, 7, 26, 16, 14],
+  middle: [30, 19, 22, 14, 15],
+  pipe: [37, 7, 26, 16, 14],
   kenma: [6, 46, 18, 17, 13],
   free: [32, 11, 20, 19, 18],
 };
@@ -276,7 +310,7 @@ function pickTarget(r) {
     return;
   }
   const soft = r.id === 'kenma',
-    quick = r.id === 'lev';
+    quick = r.id === 'middle';
   const zones = [
     [-3.28, quick ? 5.32 : 7.14],
     [-2.55, soft ? 1.86 : 2.53],
@@ -308,7 +342,7 @@ function pickTarget(r) {
     r.pace *= 0.76;
   }
   if (r.short && blockable()) {
-    r.name = rivalsShort[r.attacker] + (r.id === 'lev' ? '快攻 · 轻拍' : '收力吊短');
+    r.name = rivalsShort[r.attacker] + (r.id === 'middle' ? '快攻 · 轻拍' : '收力吊短');
     r.pace = 0.89;
   }
   if (index === 1 && (quick || soft) && r.target[0] < -2.56) {
@@ -317,7 +351,10 @@ function pickTarget(r) {
   }
   if (soft && index === 0) r.name = '研磨二次推后场';
   if ((r.short && blockable()) || soft)
-    rallyLog.at(-1).text = (soft ? '三米线后，' : rivalsShort[r.passer] + '传球，') + r.name + '。';
+    rallyLog.at(-1).text =
+      (soft ? (r.contact[1] < -3 ? '三米线后，' : '网口，') : rivalsShort[r.passer] + '传球，') +
+      r.name +
+      '。';
 }
 function launchCounter() {
   const r = counter;
@@ -345,7 +382,7 @@ function counterCross() {
     .map(({ i }) => {
       const p = team[i],
         gap = Math.abs(p.x - ball[0]);
-      const reach = 2.27 + p.jump * (i === 1 ? 1.05 : 0.98);
+      const reach = 2.27 + p.jump * (i === 1 ? (p.n === 11 ? 1.13 : 1.05) : 0.98);
       return { i, gap, margin: reach - ball[2], ready: p.y < 0.73 && p.jump > 0.4 };
     })
     .filter((h) => h.ready && h.gap < 0.435 && h.margin > -0.025);
@@ -423,7 +460,7 @@ function finishCounterDig() {
   if (r.owner !== 3) {
     const p = team[r.owner],
       dist = Math.hypot(p.x - ball[0], p.y - ball[1]);
-    if (dist < 0.9) {
+    if (dist < p.reach * 0.88) {
       const quality = dist > 0.58 || r.reach > 0.93 ? 1 : dist < 0.32 && r.reach < 0.68 ? 3 : 2;
       receiveBall(r.owner, quality, r.name);
       return;
@@ -513,39 +550,31 @@ function updateCounterPlayers(dt, u) {
       const load = setting ? clamp(1 - (flight.d - t) / 0.39) : clamp(1 - after / 0.34);
       const tap = r.short || soft;
       p.swing = setting ? (tap ? 0.23 + 0.51 * load : 0.16 + 0.84 * load ** 3) : 1;
-      p.windup = setting && !tap ? Math.sin(load * PI) * (r.id === 'yamamoto' ? 1 : 0.68) : 0;
+      p.windup = setting && !tap ? Math.sin(load * PI) * (r.id === 'wing' ? 1 : 0.68) : 0;
       p.wrist = tap ? load : 0;
       p.lean =
-        (r.id === 'fukunaga'
-          ? -0.66
-          : r.id === 'yamamoto'
-            ? 0.34
-            : r.id === 'lev'
-              ? -0.16
-              : -0.26) * load;
-      if (r.id === 'lev' && setting) p.jump = 1.02 * clamp(1 - (flight.d - t) / 0.36);
-      if (r.id === 'fukunaga' && setting) p.step = Math.sin(u * PI * 4) * (1 - p.jump);
+        (r.id === 'pipe' ? -0.66 : r.id === 'wing' ? 0.34 : r.id === 'middle' ? -0.16 : -0.26) *
+        load;
+      if (r.id === 'middle' && setting) p.jump = 1.02 * clamp(1 - (flight.d - t) / 0.36);
+      if (r.id === 'pipe' && setting) p.step = Math.sin(u * PI * 4) * (1 - p.jump);
       continue;
     }
     let xy = reading ? attackPrep[i] : cover[i];
     if (reading && i === 3 && r.first === 3) xy = cover[3];
-    if (reading && i === 2 && u > 0.72 && (!r.fromServe || r.pressure.quick)) xy = [2.55, -1.61];
-    if (reading && i === 1 && u > 0.54) xy = [-1.18, -0.68];
+    if (reading && i === 2 && u > 0.72) xy = [2.84, -1.95];
+    if (reading && i === 1 && u > 0.54) xy = [-0.58, -0.98];
     if (setting && i === r.passer && t < 0.28) {
       p.pose = 'set';
       p.crouch = 0.05;
       continue;
     }
-    if (setting && i === 2 && r.id !== 'lev' && t < 0.44 && (!r.fromServe || r.pressure.quick)) {
-      xy = [0.76, -1.1];
+    if (setting && i === 1 && r.id !== 'middle' && t < 0.44 && (!r.fromServe || r.pressure.quick)) {
+      xy = [0.45, -1.1];
       p.pose = 'hit';
       p.swing = 0.33;
       p.jump = 0.69 * Math.sin((PI * t) / 0.44);
     }
-    if (setting && i === 1 && r.passer !== 1 && t < 0.41 && !r.pressure?.restricted) {
-      p.pose = 'hit';
-      p.jump = 0.49 * Math.sin((PI * t) / 0.41);
-    }
+    if (reading && r.plan?.id === 'rightHigh' && i === r.plan.attacker) xy = [3.08, -4.13];
     if (!reading && i === 5) xy = [r.contact[0] * 0.49, -4.66];
     runTo(p, ...xy, prepSpeed(i), dt);
   }
@@ -591,7 +620,7 @@ function updateCounterPlayers(dt, u) {
     }
     if (back && r.owner === i) {
       const delay = front ? 0.16 : 0.13,
-        speed = front ? 5.12 : 5.42;
+        speed = p.speed;
       if (t > delay) {
         [x, y] = r.target;
         if (r.reach == null) r.reach = Math.hypot(x - p.x, y - p.y) / (speed * (flight.d - delay));

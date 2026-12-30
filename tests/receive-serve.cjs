@@ -137,7 +137,14 @@ const { launch, entry, screenshot } = require('../scripts/check-entry.cjs');
     await snap('partner');
     assert.ok(await p.evaluate(() => cue().partner && cue().col === sky));
     assert.equal(await step(150), 'set');
-    assert.ok(await p.evaluate(() => [2, 5].includes(receiveSlot) && setterSlot === 4 && pass > 0));
+    assert.ok(
+      await p.evaluate(
+        () =>
+          [0, 1, 2, 4, 5].includes(receiveSlot) &&
+          setterSlot === (receiveSlot === 4 ? 1 : 4) &&
+          pass > 0,
+      ),
+    );
     for (const id of ['下网', '出界', 0]) {
       await openSample(id);
       await step(135);

@@ -14,7 +14,7 @@ function firstBall() {
   openingName = name;
   spiker = hitter;
   land = [x + (rand() - 0.5) * 0.42, y + (rand() - 0.5) * 0.5, 0.74];
-  rallyLog.push({ kind: 'opening', text: rivalsShort[hitter] + '打来' + name + '，西谷主防。' });
+  rallyLog.push({ kind: 'opening', text: rivalsShort[hitter] + '打来' + name + '，' + homeShort[3] + '主防。' });
 }
 
 function windowSeconds(route, grade, clock) {
@@ -29,7 +29,7 @@ function prepareDefense(route) {
   const lane = rand() < 0.4 ? preferred : Math.floor(rand() * 3);
   marked = -1;
   if (previousShot && ai > 0) marked = previousShot[0] < -1.5 ? 0 : previousShot[0] > 1.5 ? 2 : 1;
-  const speed = [5.45, 5.05, 5.95];
+  const speed = opp.slice(3).map(p => p.speed);
   backPlan = speed.map((pace, i) => {
     const focus = i === lane;
     const deep = rand() < (focus ? 0.76 : 0.34);
@@ -43,7 +43,7 @@ function prepareDefense(route) {
     }
     const delay = 0.19 - ai * 0.023 - (focus ? 0.025 : 0) - (marked === i ? 0.025 : 0);
     const p = opp[i + 3];
-    return { x, y, start: [p.x, p.y], delay, speed: pace, arm: i === 2 ? 0.97 : 0.86 };
+    return { x, y, start: [p.x, p.y], delay, speed: pace, arm: p.reach };
   });
 }
 

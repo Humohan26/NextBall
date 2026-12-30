@@ -32,7 +32,7 @@ function resetGuard() {
   releaseKeys();
   guard.dive = null;
   guard.stride = 0;
-  setterSlot = 4;
+  setterSlot = homeSix.setter;
   receiveSlot = 3;
 }
 function steering() {
@@ -51,7 +51,7 @@ function steering() {
   return [0, 0, 0];
 }
 const running = () => held.size > 0 || !!guard.dest || Math.hypot(guard.vx, guard.vy) > 0.5;
-const assistedReach = () => 1.2;
+const assistedReach = () => team[3].reach;
 const courtLimit = { side: 5.95, front: 0.46, back: 9.68 };
 function chasePoint(x, y) {
   return [clamp(x, -courtLimit.side, courtLimit.side), clamp(y, courtLimit.front, courtLimit.back)];
@@ -149,7 +149,7 @@ function beginDive(saved) {
     scale,
     extended,
     side: Math.abs(x) > 0.68,
-    recovery: extended ? 1.15 : 0.92,
+    recovery: (extended ? 1.15 : 0.92) + (p.lib ? 0 : 0.11),
   };
   guard.dest = null;
   guard.queued = null;
@@ -178,7 +178,7 @@ function platform() {
     p = team[3];
   if (!d) return [p.x, p.y, assistedReach()];
   const ext = clamp(d.age / 0.21) * clamp((0.78 - d.age) / 0.22);
-  const arm = (d.extended ? 1.31 : 0.95) * ext * d.scale;
+  const arm = (p.lib ? 1 : 0.86) * (d.extended ? 1.31 : 0.95) * ext * d.scale;
   return [
     p.x + d.x * arm,
     p.y + d.y * arm,
@@ -213,7 +213,7 @@ function stepGuard(dt) {
   const d = g.dive;
   if (d) {
     // 先蹬地加速，随后减速滑行。按累计位移积分，避免帧率改变扑救距离。
-    const slide = (t) => 1.55 * (1 - (1 - clamp(t / 0.55)) ** 2);
+    const slide = (t) => (p.lib ? 1.55 : 1.39) * (1 - (1 - clamp(t / 0.55)) ** 2);
     const delta = (slide(d.age + dt) - slide(d.age)) * d.scale;
     p.x += d.x * delta;
     p.y += d.y * delta;
@@ -233,7 +233,7 @@ function stepGuard(dt) {
     }
   } else {
     const [x, y, dist] = guide(...steering());
-    const speed = Math.min(5.55, Math.sqrt(44 * dist), dist / Math.max(dt, 0.001));
+    const speed = Math.min(p.speed, Math.sqrt(44 * dist), dist / Math.max(dt, 0.001));
     const dx = x * speed - g.vx,
       dy = y * speed - g.vy;
     const f = Math.min(1, ((dist ? 32 : tuningNow().brake) * dt) / (Math.hypot(dx, dy) || 1));
@@ -273,7 +273,7 @@ function stepGuard(dt) {
 function receiveBall(slot, grade, label) {
   if (slot === 3 && guard.dive?.extended) grade = 1;
   receiveSlot = slot;
-  setterSlot = slot === 4 ? 1 : 4;
+  setterSlot = slot === homeSix.setter ? 1 : homeSix.setter;
   pass = grade;
   const who = homeShort[slot],
     verb = slot === 3 ? saveMove(land) : '补位接起';
@@ -302,13 +302,13 @@ function missDig(label, slot) {
     : slot !== 3
       ? homeShort[slot] + '补位慢了一步'
       : !d
-        ? '西谷没赶到，' + advice
+        ? homeShort[3] + '没赶到，' + advice
         : d.age > 0.6
-          ? '西谷扑早了，还没能起身'
+          ? homeShort[3] + '扑早了，还没能起身'
           : d.age < 0.1
-            ? '西谷起扑太晚'
+            ? homeShort[3] + '起扑太晚'
             : d.x * dx + d.y * dy < 0
-              ? '西谷扑过了，试着晚一点起扑'
+              ? homeShort[3] + '扑过了，试着晚一点起扑'
               : '球从手边滑过，先' + direction + '跑一步';
   why = label + '，' + reason + '。';
   if (counter) counter.defense = { kind: 'kill', text: why };

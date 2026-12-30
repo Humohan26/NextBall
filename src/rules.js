@@ -46,10 +46,10 @@ function pickWeighted(items, weight, random) {
   return last; // 浮点舍入时也不选择零权重项。
 }
 
-function canAttack({ route, grade, setter, decoy }) {
+function canAttack({ route, grade, setter, primary = 4, decoy }) {
   if (!Number.isInteger(route) || route < 0 || route > 3 || !grade) return false;
-  if (route === 1) return grade >= 2 && setter === 4 && !decoy;
-  if (route === 3) return grade === 3 && setter === 4;
+  if (route === 1) return grade >= 2 && setter === primary && !decoy;
+  if (route === 3) return grade === 3 && setter === primary;
   return true;
 }
 
